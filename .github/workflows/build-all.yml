@@ -1,0 +1,277 @@
+name: build-all
+
+# 三端产物自动构建（Android APK / iOS 未签名 IPA / HarmonyOS .app）。
+# 与 release.yml 的区别：只上传 artifacts，不建 Release、不动 tag——
+# 用于日常自测与真机试装；正式发行仍走 release.yml（tag 触发）。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - ".lcode/**"
+
+permissions:
+  contents: read
+
+# 同一分支的新一轮取代旧一轮（纯构建，可安全取消）。
+concurrency:
+  group: build-all-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 验证腿：analyze + test，与 ci.yml 同口径；失败不阻塞三端构建（产物仍可取，便于定位）。
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.5
+          channel: stable
+          cache: true
+
+      - name: flutter pub get（含重试）
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            if flutter pub get; then ok=1; break; fi
+            echo "::warning::flutter pub get 第 ${i} 次失败，5s 后重试"
+            sleep 5
+          done
+          [ "$ok" = 1 ]
+
+      - run: flutter analyze
+      - run: flutter test
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.5
+          channel: stable
+          cache: true
+
+      - name: 缓存 Gradle 依赖与 wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/build.gradle.kts', 'android/app/build.gradle.kts', 'android/settings.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: flutter pub get（含重试）
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            if flutter pub get; then ok=1; break; fi
+            echo "::warning::flutter pub get 第 ${i} 次失败，5s 后重试"
+            sleep 5
+          done
+          [ "$ok" = 1 ]
+
+      # 签名密钥来自 repo secrets；未配置则跳过，构建回退 debug 签名（可装可测）。
+      - name: Restore release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/zremote-release.jks
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=zremote\nstoreFile=zremote-release.jks\n' \
+              "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > android/key.properties
+          fi
+
+      - run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zremote-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  # iOS 出未签名 IPA：无 Apple 开发者账号也可分发，用户自行签名侧载。
+  # 必须 arm64 的 macos-latest（device_info_plus 依赖 iOS 26.1 SDK）。
+  ipa:
+    continue-on-error: true
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.5
+          channel: stable
+          cache: true
+
+      - name: flutter pub get（含重试）
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            if flutter pub get; then ok=1; break; fi
+            echo "::warning::flutter pub get 第 ${i} 次失败，5s 后重试"
+            sleep 5
+          done
+          [ "$ok" = 1 ]
+
+      - run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/ios/iphoneos/Runner.app build/Payload/Runner.app
+          ditto -c -k --keepParent build/Payload zremote-ios-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zremote-ios-unsigned-ipa
+          path: zremote-ios-unsigned.ipa
+          if-no-files-found: error
+
+  # 鸿蒙包：与 release.yml 的 hap 腿同口径（工具链/补丁/签名步骤一致）。
+  hap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      FLUTTER_STORAGE_BASE_URL: https://storage.flutter-io.cn
+      FLUTTER_OH_VERSION: 3.41.10-ohos-1.0.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 安装 HarmonyOS 命令行工具 + SDK
+        run: |
+          set -e
+          ok=0
+          for i in 1 2 3 4 5; do
+            if curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+                 -o /tmp/cmdtools.zip \
+                 https://image.cdn.dog/commandline-tools-linux-x64-6.1.1.280.zip \
+               && unzip -tq /tmp/cmdtools.zip >/dev/null; then
+              ok=1; break
+            fi
+            echo "::warning::工具链下载/校验第 ${i} 次失败，10s 后重试"
+            rm -f /tmp/cmdtools.zip
+            sleep 10
+          done
+          [ "$ok" = 1 ]
+          unzip -q /tmp/cmdtools.zip -d "$HOME/ohos-tools"
+          TOOLS="$HOME/ohos-tools/command-line-tools"
+          echo "HOS_SDK_HOME=$TOOLS/sdk" >> "$GITHUB_ENV"
+          echo "DEVECO_SDK_HOME=$TOOLS/sdk" >> "$GITHUB_ENV"
+          echo "PATH=$TOOLS/bin:$TOOLS/ohpm/bin:$TOOLS/sdk/default/openharmony/toolchains:$PATH" >> "$GITHUB_ENV"
+          chmod +x "$TOOLS/bin"/* 2>/dev/null || true
+
+      - name: 准备 Flutter-OH SDK（锁 tag）
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            if git clone --depth 1 --branch "${FLUTTER_OH_VERSION}" \
+                 https://gitcode.com/CPF-Flutter/flutter_flutter.git "$HOME/flutter_oh"; then
+              ok=1; break
+            fi
+            echo "::warning::Flutter-OH 克隆第 ${i} 次失败，10s 后重试"
+            rm -rf "$HOME/flutter_oh"
+            sleep 10
+          done
+          [ "$ok" = 1 ]
+          echo "$HOME/flutter_oh/bin" >> "$GITHUB_PATH"
+          "$HOME/flutter_oh/bin/flutter" --version
+          "$HOME/flutter_oh/bin/flutter" config --ohos-sdk "$HOS_SDK_HOME"
+          "$HOME/flutter_oh/bin/flutter" doctor | grep -i -A4 "HarmonyOS" || true
+
+      - name: flutter pub get（含重试）
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            if flutter pub get; then ok=1; break; fi
+            echo "::warning::flutter pub get 第 ${i} 次失败，5s 后重试"
+            sleep 5
+          done
+          [ "$ok" = 1 ]
+
+      # @ohos/flutter_ohos 由首轮 build 注入；先容忍失败生成 oh_modules，再打 Autofill 补丁。
+      - name: 首轮 build（注入 oh_modules，容忍 Autofill 编译失败）
+        continue-on-error: true
+        run: flutter build app --release --no-codesign
+
+      - name: Patch OH embedder Autofill types
+        run: python3 tool/patch_ohos_autofill.py
+
+      - name: 构建未签名 .app（双 ABI）
+        run: flutter build app --release --no-codesign
+
+      # 密钥材料来自 secrets；缺失时降级为未签名 .app（保留可构建验证，真机不可装）。
+      - name: 签名 .app（发布证书 + 发布 Profile）
+        env:
+          OHOS_KEYSTORE_BASE64: ${{ secrets.OHOS_KEYSTORE_BASE64 }}
+          OHOS_CERT_BASE64: ${{ secrets.OHOS_CERT_BASE64 }}
+          OHOS_PROFILE_BASE64: ${{ secrets.OHOS_PROFILE_BASE64 }}
+          OHOS_KEYSTORE_PASSWORD: ${{ secrets.OHOS_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          UNSIGNED=$(find build/ohos -name 'ohos-default-unsigned.app' | head -1)
+          [ -n "$UNSIGNED" ] || { echo "::error::未找到 ohos-default-unsigned.app"; exit 1; }
+          OUT_DIR=$(dirname "$UNSIGNED")
+          if [ -z "$OHOS_KEYSTORE_BASE64" ] || [ -z "$OHOS_CERT_BASE64" ] || \
+             [ -z "$OHOS_PROFILE_BASE64" ] || [ -z "$OHOS_KEYSTORE_PASSWORD" ]; then
+            echo "::warning::鸿蒙签名 secrets 未配齐，产出未签名 .app（真机不可装）"
+            cp "$UNSIGNED" "$OUT_DIR/ZRemoteX-ohos-unsigned.app"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/ohos-sign"
+          echo "$OHOS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/ohos-sign/app.p12"
+          echo "$OHOS_CERT_BASE64"      | base64 -d > "$RUNNER_TEMP/ohos-sign/app.cer"
+          echo "$OHOS_PROFILE_BASE64"   | base64 -d > "$RUNNER_TEMP/ohos-sign/app.p7b"
+          SIGN_TOOL="$HOS_SDK_HOME/default/openharmony/toolchains/lib/hap-sign-tool.jar"
+          java -jar "$SIGN_TOOL" sign-app -mode localSign \
+            -keyAlias zremote-release -keyPwd "$OHOS_KEYSTORE_PASSWORD" \
+            -appCertFile "$RUNNER_TEMP/ohos-sign/app.cer" \
+            -profileFile "$RUNNER_TEMP/ohos-sign/app.p7b" \
+            -inFile "$UNSIGNED" \
+            -inForm zip -signAlg SHA256withECDSA \
+            -keystoreFile "$RUNNER_TEMP/ohos-sign/app.p12" \
+            -keystorePwd "$OHOS_KEYSTORE_PASSWORD" \
+            -outFile "$OUT_DIR/ZRemoteX-ohos-signed.app" \
+            -compatibleVersion 8 -signCode 1
+          java -jar "$SIGN_TOOL" verify-app \
+            -inFile "$OUT_DIR/ZRemoteX-ohos-signed.app" \
+            -outCertChain "$RUNNER_TEMP/ohos-sign/vc.cer" \
+            -outProfile "$RUNNER_TEMP/ohos-sign/vp.p7b"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zremote-ohos-app
+          path: build/ohos/**/ZRemoteX-ohos-*.app
+          if-no-files-found: error
