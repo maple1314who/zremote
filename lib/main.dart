@@ -8,6 +8,7 @@ import 'models/device_label.dart';
 import 'services/biometric.dart';
 import 'services/log_buffer.dart';
 import 'services/startup_guard.dart';
+import 'services/update_auto_check.dart';
 import 'state/appearance.dart';
 import 'state/locale.dart';
 import 'state/theme_mode.dart';
@@ -36,6 +37,8 @@ Future<void> main() async {
   // 首屏正常渲染（见 fix/hos-startup 提交记录）；原「先 await 读盘再 runApp」
   // 则白屏且无任何 Dart 异常。
   StartupGuard.warmUp();
+  // 首帧后再静默检查 GitHub Releases；发现更新只提示，不阻塞启动。
+  unawaited(UpdateAutoCheck.instance.checkOnStartup());
 }
 
 class ZRemoteApp extends ConsumerWidget {
@@ -48,7 +51,7 @@ class ZRemoteApp extends ConsumerWidget {
     final appearance = ref.watch(appearanceProvider);
     final relockSeconds = ref.watch(relockDelayProvider);
     return MaterialApp(
-      title: 'ZRemoteX',
+      title: 'LRemote',
       debugShowCheckedModeBanner: false,
       theme: ZT.theme(Brightness.light),
       // P3-3：oled 档 = dark 亮度 + 纯黑调色板。

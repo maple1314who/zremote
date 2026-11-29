@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,11 +50,16 @@ class _StubAdapter implements HttpClientAdapter {
 ResponseBody _release(String tag) => ResponseBody.fromString(
       jsonEncode({
         'tag_name': tag,
-        'html_url': 'https://github.com/SongRenShuo/zremote/releases/tag/$tag',
+        'html_url':
+            'https://github.com/maple1314who/zremote/releases/tag/$tag',
         'assets': const [
           {
-            'name': 'app-release.apk',
+            'name': 'LRemote-android.apk',
             'browser_download_url': 'https://x/apk',
+          },
+          {
+            'name': 'LRemote-ios-unsigned.ipa',
+            'browser_download_url': 'https://x/ipa',
           },
         ],
       }),
@@ -195,7 +201,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('有新版本：副标题 + 查看发布页 + 跳转发布 URL', (tester) async {
+    testWidgets('有新版本：副标题 + 更新面板 + 发布页跳转', (tester) async {
       final adapter = _StubAdapter()
         ..responder = () => _release('v2.1.0');
       updateCheckerFactory = ({required currentVersion}) =>
@@ -216,15 +222,44 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('发现新版本 2.1.0'), findsOneWidget);
-      expect(find.text('查看发布页'), findsOneWidget);
+      expect(find.byKey(const Key('update-open-sheet')), findsOneWidget);
 
-      await tester.tap(find.text('查看发布页'));
+      await tester.tap(find.byKey(const Key('update-open-sheet')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('update-open-release')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('update-open-release')));
       await tester.pump();
       expect(launches, hasLength(1));
       expect(
         launches.single.arguments['url'],
-        contains('SongRenShuo/zremote/releases/tag/v2.1.0'),
+        contains('maple1314who/zremote/releases/tag/v2.1.0'),
       );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('iOS：点更新行打开面板，提供 IPA 与 AltStore 更新源', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final adapter = _StubAdapter()
+        ..responder = () => _release('v2.1.0');
+      updateCheckerFactory = ({required currentVersion}) =>
+          UpdateChecker(
+            client: Dio()..httpClientAdapter = adapter,
+            currentVersion: currentVersion,
+          );
+
+      await _pumpSettings(tester);
+      await _revealUpdateTile(tester);
+      await tester.tap(find.text('检查更新'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('发现新版本 2.1.0'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('update-download-ipa')), findsOneWidget);
+      expect(find.byKey(const Key('update-altstore-source')), findsOneWidget);
+      expect(find.text('复制 AltStore 更新源'), findsOneWidget);
+      expect(find.textContaining('iOS 不允许应用内直接安装'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

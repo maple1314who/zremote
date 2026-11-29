@@ -42,7 +42,7 @@
   "scannerHint": "Encrypted relay connects after scanning",
   "scannerReplaceHint": "Scan the new QR from desktop",
   "scannerPermTitle": "Camera unavailable",
-  "scannerPermBody": "Scanning needs camera access. Allow it for ZRemoteX in system settings, then come back.",
+  "scannerPermBody": "Scanning needs camera access. Allow it for LRemote in system settings, then come back.",
   "scannerPermOpenSettings": "Open settings",
   "invalidQr": "Not a valid remote-control QR code (missing sid, or legacy link missing hash)",
   "importDuplicate": "\"{name}\" already imported; switched to it",
@@ -75,14 +75,14 @@
   "sessionTimeMinutes": "{n}m",
   "sessionTimeHours": "{n}h",
   "sessionTimeDays": "{n}d",
-  "lockTitle": "ZRemoteX",
+  "lockTitle": "LRemote",
   "lockActionPrimary": "Tap face / fingerprint to unlock",
   "lockActionFallback": "or use screen lock password",
   "lockFooter": "Credentials encrypted on this device",
   "unlockButton": "Unlock",
-  "unlockReason": "Verify to unlock ZRemoteX",
-  "biometricEnableReason": "Verify to turn on the ZRemoteX biometric lock",
-  "biometricDisableReason": "Verify to turn off the ZRemoteX biometric lock",
+  "unlockReason": "Verify to unlock LRemote",
+  "biometricEnableReason": "Verify to turn on the LRemote biometric lock",
+  "biometricDisableReason": "Verify to turn off the LRemote biometric lock",
   "biometricUnavailableToast": "No biometrics or screen lock configured on this device",
   "biometricNoLockToast": "No usable screen lock on this device; can't enable",
   "biometricForceDisabledToast": "No usable screen lock remains — lock force-disabled to prevent lockout",
@@ -3222,6 +3222,54 @@
   "settingsUpdateOpenRelease": "Open release page",
   "@settingsUpdateOpenRelease": {
     "description": "Check for update: open release page"
+  },
+  "settingsUpdateCurrentToLatest": "Current v{current} · Latest v{latest}",
+  "@settingsUpdateCurrentToLatest": {
+    "description": "Update sheet: current and latest version",
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "latest": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateReleaseNotes": "Release notes",
+  "@settingsUpdateReleaseNotes": {
+    "description": "Update sheet: release notes heading"
+  },
+  "settingsUpdateIosHint": "iOS does not allow in-app installation. Add the update source in AltStore / SideStore for automatic updates, or download the unsigned IPA and install it with your own signing tool.",
+  "@settingsUpdateIosHint": {
+    "description": "Update sheet: iOS self-sign hint"
+  },
+  "settingsUpdateDownloadIpa": "Download unsigned IPA",
+  "@settingsUpdateDownloadIpa": {
+    "description": "Update sheet: download unsigned IPA"
+  },
+  "settingsUpdateDownloadApk": "Download APK",
+  "@settingsUpdateDownloadApk": {
+    "description": "Update sheet: download APK"
+  },
+  "settingsUpdateAltStoreSource": "Copy AltStore source",
+  "@settingsUpdateAltStoreSource": {
+    "description": "Update sheet: copy AltStore source URL"
+  },
+  "settingsUpdateSourceCopied": "Source copied. Add it under Sources in AltStore / SideStore.",
+  "@settingsUpdateSourceCopied": {
+    "description": "Update sheet: source copied toast"
+  },
+  "settingsUpdateNoIpa": "This release has no iOS build yet. Try again later or open the release page.",
+  "@settingsUpdateNoIpa": {
+    "description": "Update sheet: release has no IPA asset"
+  },
+  "settingsUpdateOpenFailed": "Unable to open link",
+  "@settingsUpdateOpenFailed": {
+    "description": "Update sheet: failed to open external URL"
+  },
+  "settingsUpdateNow": "Update",
+  "@settingsUpdateNow": {
+    "description": "Update prompt: open update sheet"
   },
   "settingsUpdateUpToDate": "Up to date (v{version})",
   "@settingsUpdateUpToDate": {

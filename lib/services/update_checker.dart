@@ -1,11 +1,15 @@
 import 'package:dio/dio.dart';
 
-/// 上游仓库（本仓即 pjpv/zremote 的 fork，Releases 以本仓为准）。
-const kUpdateRepoSlug = 'SongRenShuo/zremote';
+/// 本仓 Releases 以用户 fork 为准（LRemote 0.x 起）。
+const kUpdateRepoSlug = 'maple1314who/zremote';
 
 /// 默认 Releases/latest API。
 const kUpdateReleasesApi =
     'https://api.github.com/repos/$kUpdateRepoSlug/releases/latest';
+
+/// iOS 自签更新源（AltStore / SideStore，GitHub Pages 托管）。
+const kAltStoreSourceUrl =
+    'https://maple1314who.github.io/zremote/update/altstore.json';
 
 /// 失败分类：调用方按枚举映射可读文案（UI 侧 l10n）。
 enum UpdateFailureReason {
@@ -180,20 +184,33 @@ class UpdateChecker {
     if (latest == null || cur == null) return null;
     if (compareVersions(cur, latest) >= 0) return null;
     String? apk;
+    String? ipa;
+    int? apkSize;
+    int? ipaSize;
+    String? apkSha256;
     final assets = body['assets'];
     if (assets is List) {
       for (final a in assets) {
-        if (a is Map &&
-            a['name'] is String &&
-            a['browser_download_url'] is String) {
-          final name = a['name'] as String;
-          if (name.endsWith('.apk')) {
-            apk = a['browser_download_url'] as String;
-            break;
+        if (a is! Map) continue;
+        final name = a['name'];
+        final download = a['browser_download_url'];
+        if (name is! String || download is! String) continue;
+        if (apk == null && name.endsWith('.apk')) {
+          apk = download;
+          final size = a['size'];
+          if (size is int) apkSize = size;
+          final digest = a['digest'];
+          if (digest is String && digest.startsWith('sha256:')) {
+            apkSha256 = digest.substring(7);
           }
+        } else if (ipa == null && name.endsWith('.ipa')) {
+          ipa = download;
+          final size = a['size'];
+          if (size is int) ipaSize = size;
         }
       }
     }
+    final notes = body['body'];
     return UpdateInfo(
       currentVersion: cur,
       latestVersion: latest,
@@ -201,6 +218,12 @@ class UpdateChecker {
           ? url
           : 'https://github.com/$kUpdateRepoSlug/releases',
       apkUrl: apk,
+      ipaUrl: ipa,
+      apkSize: apkSize,
+      ipaSize: ipaSize,
+      apkSha256: apkSha256,
+      releaseNotes:
+          notes is String && notes.trim().isNotEmpty ? notes.trim() : null,
     );
   }
 
@@ -249,10 +272,20 @@ class UpdateInfo {
     required this.latestVersion,
     required this.releaseUrl,
     this.apkUrl,
+    this.ipaUrl,
+    this.apkSize,
+    this.ipaSize,
+    this.apkSha256,
+    this.releaseNotes,
   });
 
   final String currentVersion;
   final String latestVersion;
   final String releaseUrl;
   final String? apkUrl;
+  final String? ipaUrl;
+  final int? apkSize;
+  final int? ipaSize;
+  final String? apkSha256;
+  final String? releaseNotes;
 }

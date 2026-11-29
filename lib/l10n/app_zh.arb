@@ -209,7 +209,7 @@
   "@scannerPermTitle": {
     "description": "Scanner permission denied error title"
   },
-  "scannerPermBody": "扫码导入需要相机权限。请在系统设置中允许 ZRemoteX 使用相机后返回。",
+  "scannerPermBody": "扫码导入需要相机权限。请在系统设置中允许 LRemote 使用相机后返回。",
   "@scannerPermBody": {
     "description": "Scanner permission denied error body"
   },
@@ -370,7 +370,7 @@
       }
     }
   },
-  "lockTitle": "ZRemoteX",
+  "lockTitle": "LRemote",
   "@lockTitle": {
     "description": "Biometric lock screen heading (brand name)"
   },
@@ -390,15 +390,15 @@
   "@unlockButton": {
     "description": "Biometric lock screen button (legacy, kept for compatibility)"
   },
-  "unlockReason": "验证以解锁 ZRemoteX",
+  "unlockReason": "验证以解锁 LRemote",
   "@unlockReason": {
     "description": "localizedReason passed to system biometric prompt for unlocking"
   },
-  "biometricEnableReason": "验证以开启 ZRemoteX 生物识别锁",
+  "biometricEnableReason": "验证以开启 LRemote 生物识别锁",
   "@biometricEnableReason": {
     "description": "localizedReason when toggling the lock on"
   },
-  "biometricDisableReason": "验证以关闭 ZRemoteX 生物识别锁",
+  "biometricDisableReason": "验证以关闭 LRemote 生物识别锁",
   "@biometricDisableReason": {
     "description": "localizedReason when toggling the lock off"
   },
@@ -3973,6 +3973,54 @@
   "settingsUpdateOpenRelease": "查看发布页",
   "@settingsUpdateOpenRelease": {
     "description": "Check for update: open release page"
+  },
+  "settingsUpdateCurrentToLatest": "当前 v{current} · 最新 v{latest}",
+  "@settingsUpdateCurrentToLatest": {
+    "description": "Update sheet: current and latest version",
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "latest": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateReleaseNotes": "更新说明",
+  "@settingsUpdateReleaseNotes": {
+    "description": "Update sheet: release notes heading"
+  },
+  "settingsUpdateIosHint": "iOS 不允许应用内直接安装。用 AltStore / SideStore 添加更新源可自动更新；也可以下载未签名 IPA 后用你的签名工具安装。",
+  "@settingsUpdateIosHint": {
+    "description": "Update sheet: iOS self-sign hint"
+  },
+  "settingsUpdateDownloadIpa": "下载未签名 IPA",
+  "@settingsUpdateDownloadIpa": {
+    "description": "Update sheet: download unsigned IPA"
+  },
+  "settingsUpdateDownloadApk": "下载 APK",
+  "@settingsUpdateDownloadApk": {
+    "description": "Update sheet: download APK"
+  },
+  "settingsUpdateAltStoreSource": "复制 AltStore 更新源",
+  "@settingsUpdateAltStoreSource": {
+    "description": "Update sheet: copy AltStore source URL"
+  },
+  "settingsUpdateSourceCopied": "更新源已复制，请在 AltStore / SideStore 的 Sources 中添加",
+  "@settingsUpdateSourceCopied": {
+    "description": "Update sheet: source copied toast"
+  },
+  "settingsUpdateNoIpa": "本次发布未包含 iOS 包，请稍后再试或查看发布页。",
+  "@settingsUpdateNoIpa": {
+    "description": "Update sheet: release has no IPA asset"
+  },
+  "settingsUpdateOpenFailed": "无法打开链接",
+  "@settingsUpdateOpenFailed": {
+    "description": "Update sheet: failed to open external URL"
+  },
+  "settingsUpdateNow": "更新",
+  "@settingsUpdateNow": {
+    "description": "Update prompt: open update sheet"
   },
   "settingsUpdateUpToDate": "已是最新（v{version}）",
   "@settingsUpdateUpToDate": {

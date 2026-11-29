@@ -13,6 +13,7 @@ import '../services/device_import.dart';
 import '../services/link_builder.dart';
 import '../services/notifier.dart';
 import '../services/task_actions.dart';
+import '../services/update_auto_check.dart';
 import '../state/approval_center.dart';
 import '../state/event_feed.dart';
 import '../state/keepalive.dart';
@@ -28,6 +29,7 @@ import 'haptics.dart';
 import 'showcase_bits.dart';
 import 'status_led.dart';
 import 'unread_badge.dart';
+import 'update_sheet.dart';
 
 /// 宽屏双栏断点（P4-5）：≥600dp 设备列表栏 + 会话区。
 const double kWideBreakpoint = 600;
@@ -71,10 +73,14 @@ class _AppShellState extends ConsumerState<AppShell> {
       final initial = await DeepLinkService.initialLink();
       if (initial != null) _handleDeepLink(initial);
     }());
+    // 启动更新检查可能在首帧前完成；挂监听 + 补一次当前值。
+    UpdateAutoCheck.instance.prompt.addListener(_onUpdatePrompt);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onUpdatePrompt());
   }
 
   @override
   void dispose() {
+    UpdateAutoCheck.instance.prompt.removeListener(_onUpdatePrompt);
     NotificationTap.bind(null);
     NotificationActionTap.bind(null);
     super.dispose();
@@ -127,6 +133,29 @@ class _AppShellState extends ConsumerState<AppShell> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message(AppLocalizations.of(context)!))));
+  }
+
+  /// 启动更新检查发现新版本：给一次可点的 SnackBar（iOS 进更新面板看
+  /// IPA / AltStore 源；Android 看 APK）。消费后清空，避免重复弹。
+  void _onUpdatePrompt() {
+    final info = UpdateAutoCheck.instance.prompt.value;
+    if (info == null || !mounted) return;
+    UpdateAutoCheck.instance.prompt.value = null;
+    final l10n = AppLocalizations.of(context);
+    if (l10n == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        key: const Key('update-auto-prompt'),
+        content: Text(l10n.settingsUpdateAvailable(info.latestVersion)),
+        duration: const Duration(seconds: 10),
+        action: SnackBarAction(
+          label: l10n.settingsUpdateNow,
+          onPressed: () {
+            if (mounted) showUpdateSheet(context, info);
+          },
+        ),
+      ),
+    );
   }
 
   void _jumpTo(String deviceId) {
@@ -313,7 +342,7 @@ class _WideDeviceRail extends ConsumerWidget {
               Image.asset('assets/brand/mark.png', width: 20, height: 20),
               const SizedBox(width: 8),
               Text(
-                'ZREMOTEX',
+                'LREMOTE',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,

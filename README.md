@@ -1,8 +1,8 @@
-# ZRemoteX
+# LRemote
 
 **中文** | [English](README.en.md)
 
-LCode 桌面端远程控制伴侣 App（ZRemote 的二次开发分支）。扫码导入 LCode 远控链接后管理你的远控设备：多设备并行会话、会话总览、自动化任务、用量统计、Git 工作区概览，全部收在一个界面里。
+LRemote 是 LCode 桌面端的远程控制伴侣 App（基于 ZRemote 二次开发）。扫码导入 LCode 远控链接后管理你的远控设备：多设备并行会话、会话总览、自动化任务、用量统计、Git 工作区概览，全部收在一个界面里。
 
 ## 演示截图
 
@@ -100,11 +100,12 @@ LCode 桌面端远程控制伴侣 App（ZRemote 的二次开发分支）。扫�
 
 ## 下载与安装
 
-到 [Releases](https://github.com/SongRenShuo/zremote/releases) 页获取最新版：
+到 [Releases](https://github.com/maple1314who/zremote/releases) 页获取最新版：
 
-- **Android** —— `ZRemoteX-v<版本>-android.apk`，下载后直接安装（包名 `cn.song.zremote`，与上游包共存）
-- **iOS** —— `ZRemoteX-v<版本>-ios-unsigned.ipa`，**未签名包，无法直接安装**：请使用 [AltStore](https://altstore.io)、[Sideloadly](https://sideloadly.io) 或 TrollStore 等工具，用自己的 Apple ID 签名后侧载（免费账号签名有效期 7 天，到期需重新签名）
-- **鸿蒙** —— `ZRemoteX-v<版本>-ohos-arm64.hap`（真机）/ `ZRemoteX-v<版本>-ohos-x64.hap`（模拟器）；HarmonyOS NEXT，未签名包需用华为签名证书签名后安装
+- **Android** —— `LRemote-v<版本>-android.apk`，下载后直接安装（包名 `cn.song.zremote`，与上游包共存）
+- **iOS** —— `LRemote-v<版本>-ios-unsigned.ipa`，**未签名包，无法直接安装**：请使用 [AltStore](https://altstore.io)、[Sideloadly](https://sideloadly.io) 或 TrollStore 等工具，用自己的 Apple ID 签名后侧载（免费账号签名有效期 7 天，到期需重新签名）
+- **iOS 自签自动更新（推荐）** —— 在 AltStore / SideStore 的 Sources 中添加 `https://maple1314who.github.io/zremote/update/altstore.json`；新版本会出现在更新列表，用你自己的 Apple ID 重签，不再需要电脑传包
+- **鸿蒙** —— `LRemote-v<版本>-ohos.hap`（双 ABI：arm64 真机 + x86_64 模拟器）；HarmonyOS NEXT，未签名包需用华为签名证书签名后安装
 
 ## 构建
 
@@ -130,7 +131,7 @@ flutter build hap --release --no-codesign
 
 ## 声明
 
-ZRemoteX 是社区开发的开源项目（ZRemote 的二次开发分支），非官方工具，与 LemonCode 官方无关联。LCode 及相关名称与商标归其各自所有者。
+LRemote 是社区开发的开源项目（ZRemote 的二次开发分支），非官方工具，与 LemonCode 官方无关联。LCode 及相关名称与商标归其各自所有者。
 
 本项目是 [pjpv/zremote](https://github.com/pjpv/zremote) 的**二次开发分支**：上游原版由其作者与贡献者维护，本分支在其基础上做功能增强与问题修复，**上游代码与署名权归原作者所有**；如与上游行为不一致，请先向上游反馈。
 

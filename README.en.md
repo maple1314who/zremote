@@ -1,8 +1,8 @@
-# ZRemoteX
+# LRemote
 
 [中文](README.md) | **English**
 
-The phone companion app for controlling LCode on the desktop (a fork with extra development of ZRemote). Import LCode remote links to manage your devices: parallel sessions for multiple devices, a session overview, automation tasks, usage insights and a Git workspace overview — all in one place.
+LRemote is the phone companion app for controlling LCode on the desktop (a fork with extra development of ZRemote). Import LCode remote links to manage your devices: parallel sessions for multiple devices, a session overview, automation tasks, usage insights and a Git workspace overview — all in one place.
 
 ## Screenshots
 
@@ -99,11 +99,12 @@ Real-device UI (1080×2400, OLED pure black, Chinese), with device names, worksp
 
 ## Download & Install
 
-Get the latest build from the [Releases](https://github.com/SongRenShuo/zremote/releases) page:
+Get the latest build from the [Releases](https://github.com/maple1314who/zremote/releases) page:
 
-- **Android** — `ZRemoteX-v<version>-android.apk`, install directly (application id `cn.song.zremote`, coexists with the upstream package)
-- **iOS** — `ZRemoteX-v<version>-ios-unsigned.ipa`, an **unsigned build that cannot be installed directly**: sideload it with your own Apple ID via [AltStore](https://altstore.io), [Sideloadly](https://sideloadly.io), TrollStore, or similar (free-account signatures last 7 days and must be renewed)
-- **HarmonyOS** — `ZRemoteX-v<version>-ohos-arm64.hap` (physical device) / `ZRemoteX-v<version>-ohos-x64.hap` (emulator); HarmonyOS NEXT, the unsigned package must be signed with a Huawei signing certificate before installation
+- **Android** — `LRemote-v<version>-android.apk`, install directly (application id `cn.song.zremote`, coexists with the upstream package)
+- **iOS** — `LRemote-v<version>-ios-unsigned.ipa`, an **unsigned build that cannot be installed directly**: sideload it with your own Apple ID via [AltStore](https://altstore.io), [Sideloadly](https://sideloadly.io), TrollStore, or similar (free-account signatures last 7 days and must be renewed)
+- **iOS self-signed auto-update (recommended)** — add `https://maple1314who.github.io/zremote/update/altstore.json` under Sources in AltStore / SideStore. New versions show up in the update list and are re-signed with your own Apple ID, with no computer transfer.
+- **HarmonyOS** — `LRemote-v<version>-ohos.hap` (dual ABI: arm64 devices + x86_64 emulators); HarmonyOS NEXT, the unsigned package must be signed with a Huawei signing certificate before installation
 
 ## Building
 
@@ -129,7 +130,7 @@ flutter build hap --release --no-codesign
 
 ## Disclaimer
 
-ZRemoteX is a community-driven open-source project (a fork with extra development of ZRemote) and is not an official tool; it is not affiliated with LemonCode. LCode and related names and trademarks belong to their respective owners.
+LRemote is a community-driven open-source project (a fork with extra development of ZRemote) and is not an official tool; it is not affiliated with LemonCode. LCode and related names and trademarks belong to their respective owners.
 
 This project is a **fork with additional development** of [pjpv/zremote](https://github.com/pjpv/zremote): the original upstream is maintained by its author and contributors, and this fork only adds features and fixes on top. **Upstream code and its attribution remain with the original author.** If something behaves differently from upstream, please report it upstream first.
 

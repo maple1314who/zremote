@@ -29,6 +29,7 @@ import 'haptics.dart';
 import 'platform_limits_section.dart';
 import 'section_label.dart';
 import 'sheet_shell.dart';
+import 'update_sheet.dart';
 
 Future<String?> _showOptionSheet({
   required BuildContext context,
@@ -1151,8 +1152,9 @@ class _UpdateTileState extends ConsumerState<_UpdateTile> {
             )
           : (info != null
                 ? TextButton(
-                    onPressed: () => _openRelease(info.releaseUrl),
-                    child: Text(l10n.settingsUpdateOpenRelease),
+                    key: const Key('update-open-sheet'),
+                    onPressed: () => showUpdateSheet(context, info),
+                    child: Text(l10n.settingsUpdateNow),
                   )
                 : (result != null && result.isFailed
                       ? TextButton(
@@ -1170,14 +1172,10 @@ class _UpdateTileState extends ConsumerState<_UpdateTile> {
                                 Icons.chevron_right,
                                 color: context.zt.textLo,
                               )))),
-      onTap: _checking ? null : _check,
+      onTap: _checking
+          ? null
+          : (info != null ? () => showUpdateSheet(context, info) : _check),
     );
-  }
-
-  Future<void> _openRelease(String url) async {
-    try {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (_) {}
   }
 }
 
@@ -1241,7 +1239,7 @@ class _VersionFooter extends StatelessWidget {
                   textBaseline: TextBaseline.alphabetic,
                   children: [
                     Text(
-                      'ZRemoteX',
+                      'LRemote',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,

@@ -96,6 +96,35 @@ void main() {
       expect(info.releaseUrl, contains('v2.0.0'));
     });
 
+    test('双资产：IPA/大小/摘要/更新说明都能解析', () {
+      final info = UpdateChecker.parseRelease('1.0.0', {
+        'tag_name': 'v2.0.0',
+        'html_url':
+            'https://github.com/maple1314who/zremote/releases/tag/v2.0.0',
+        'body': '  iOS 自签更新说明  ',
+        'assets': [
+          {
+            'name': 'LRemote-v2.0.0-android.apk',
+            'browser_download_url': 'https://x/apk',
+            'size': 123,
+            'digest': 'sha256:abc123',
+          },
+          {
+            'name': 'LRemote-v2.0.0-ios-unsigned.ipa',
+            'browser_download_url': 'https://x/ipa',
+            'size': 456,
+          },
+        ],
+      });
+      expect(info, isNotNull);
+      expect(info!.apkUrl, 'https://x/apk');
+      expect(info.ipaUrl, 'https://x/ipa');
+      expect(info.apkSize, 123);
+      expect(info.ipaSize, 456);
+      expect(info.apkSha256, 'abc123');
+      expect(info.releaseNotes, 'iOS 自签更新说明');
+    });
+
     test('同版本/更旧：返回 null（不提示）', () {
       expect(UpdateChecker.parseRelease('2.0.0', body), isNull);
       expect(UpdateChecker.parseRelease('3.1.4', body), isNull);
@@ -122,7 +151,7 @@ void main() {
       expect(info, isNotNull);
       expect(info!.apkUrl, isNull);
       expect(info.releaseUrl, contains('releases'));
-      expect(info.releaseUrl, contains('SongRenShuo/zremote'));
+      expect(info.releaseUrl, contains('maple1314who/zremote'));
     });
   });
 
@@ -139,9 +168,9 @@ void main() {
   });
 
   group('checkLatest 三态与失败分类（v21 修）', () {
-    test('默认 API 指向本仓 SongRenShuo/zremote', () {
-      expect(kUpdateRepoSlug, 'SongRenShuo/zremote');
-      expect(kUpdateReleasesApi, contains('repos/SongRenShuo/zremote'));
+    test('默认 API 指向本仓 maple1314who/zremote', () {
+      expect(kUpdateRepoSlug, 'maple1314who/zremote');
+      expect(kUpdateReleasesApi, contains('repos/maple1314who/zremote'));
       expect(kUpdateReleasesApi, isNot(contains('pjpv')));
     });
 

@@ -247,7 +247,7 @@ jobs:
           if [ -z "$OHOS_KEYSTORE_BASE64" ] || [ -z "$OHOS_CERT_BASE64" ] || \
              [ -z "$OHOS_PROFILE_BASE64" ] || [ -z "$OHOS_KEYSTORE_PASSWORD" ]; then
             echo "::warning::鸿蒙签名 secrets 未配齐，产出未签名 .app（真机不可装）"
-            cp "$UNSIGNED" "$OUT_DIR/ZRemoteX-ohos-unsigned.app"
+            cp "$UNSIGNED" "$OUT_DIR/LRemote-ohos-unsigned.app"
             exit 0
           fi
           mkdir -p "$RUNNER_TEMP/ohos-sign"
@@ -263,15 +263,15 @@ jobs:
             -inForm zip -signAlg SHA256withECDSA \
             -keystoreFile "$RUNNER_TEMP/ohos-sign/app.p12" \
             -keystorePwd "$OHOS_KEYSTORE_PASSWORD" \
-            -outFile "$OUT_DIR/ZRemoteX-ohos-signed.app" \
+            -outFile "$OUT_DIR/LRemote-ohos-signed.app" \
             -compatibleVersion 8 -signCode 1
           java -jar "$SIGN_TOOL" verify-app \
-            -inFile "$OUT_DIR/ZRemoteX-ohos-signed.app" \
+            -inFile "$OUT_DIR/LRemote-ohos-signed.app" \
             -outCertChain "$RUNNER_TEMP/ohos-sign/vc.cer" \
             -outProfile "$RUNNER_TEMP/ohos-sign/vp.p7b"
 
       - uses: actions/upload-artifact@v4
         with:
           name: zremote-ohos-app
-          path: build/ohos/**/ZRemoteX-ohos-*.app
+          path: build/ohos/**/LRemote-ohos-*.app
           if-no-files-found: error

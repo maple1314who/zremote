@@ -1,0 +1,50 @@
+name: altstore-source
+
+# 发布新 Release 后，把未签名 IPA 写进 AltStore/SideStore 更新源。
+# IPA 缺失（iOS 腿被取消）时脚本保持源不变；补传 IPA 后可手动 dispatch。
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.0.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: altstore-source
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Refresh source JSON
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: python3 tool/update_altstore_source.py --tag "$TAG" --repo "$REPO"
+
+      - name: Commit if changed
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if git diff --quiet -- docs/update/altstore.json; then
+            echo "AltStore source unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/update/altstore.json
+          git commit -m "chore(update): refresh AltStore source for $TAG"
+          git push origin HEAD:main

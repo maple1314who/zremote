@@ -1,0 +1,26 @@
+{
+  "name": "LRemote",
+  "identifier": "com.maple1314who.lremote.source",
+  "subtitle": "LCode 桌面端远控伴侣 · iOS 自签更新源",
+  "description": "LRemote 的 iOS 未签名 IPA 更新源。把本地址添加到 AltStore / SideStore 的 Sources，即可在手机上用你自己的 Apple ID 重签并更新。",
+  "iconURL": "https://maple1314who.github.io/zremote/update/icon.png",
+  "headerURL": "https://maple1314who.github.io/zremote/update/icon.png",
+  "website": "https://github.com/maple1314who/zremote",
+  "tintColor": "#F4512C",
+  "featuredApps": [
+    "cn.song.zremote"
+  ],
+  "apps": [
+    {
+      "name": "LRemote",
+      "bundleIdentifier": "cn.song.zremote",
+      "developerName": "maple1314who",
+      "subtitle": "LCode 桌面端远控伴侣",
+      "localizedDescription": "LRemote（LCode 桌面端远程控制伴侣）的 iOS 未签名包更新源。首次安装请使用 AltStore / SideStore，或下载 IPA 后用你自己的签名工具安装。",
+      "iconURL": "https://maple1314who.github.io/zremote/update/icon.png",
+      "tintColor": "#F4512C",
+      "category": "utilities",
+      "versions": []
+    }
+  ]
+}

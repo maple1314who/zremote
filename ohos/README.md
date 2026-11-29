@@ -25,10 +25,9 @@
 3. **深链**（`module.json5` 第二个 `skills` 条目 `uris`）：
    - `zrsong://import`（自定义 scheme 兜底）
    - `https://zcode.z.ai/remote*`（App Links）
-4. **应用名/资源**：`AppScope` 与 `entry` 的 `string.json` 均写 `ZRemoteX`；
+4. **应用名/资源**：`AppScope` 与 `entry` 的 `string.json` 均写 `LRemote`；
    `color.json` 启动背景 `#0B0B0C`（对齐 Android 启动背景）；
-   `media/app_icon.png` / `media/icon.png` 暂用 `assets/brand/mark.png`（占位，
-   正式图标待替换）。
+   `media/app_icon.png` / `media/icon.png` 统一使用 LCode 狐狸图标（512×512，深色底）。
 5. **原生通道 ohos 实现**（对齐 Android 的 `MainActivity.kt`，**尚未实现**）：
    - `zremote/deeplink`：冷启动 `want` 参数 + `onNewWant`
    - `zremote/keepalive`：前台服务 / 长时任务
