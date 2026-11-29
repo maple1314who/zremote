@@ -6,6 +6,11 @@
 
 > 本轮为 ZCode-only → LCode-only 远控适配（第一期：会话连通优先）。代码见提交 `3d1777f`；三端构建工作流见提交 `5a86845`。
 
+### LRemote 品牌与 iOS 自签更新
+
+- **品牌更名 LRemote + 狐狸图标 + 版本重置 0.0.1**：Android/iOS/鸿蒙显示名、应用内品牌、README 与发布资产名统一为 LRemote；图标换成 LCode 狐狸；`pubspec 0.0.1+1`，鸿蒙 `versionCode 1 / versionName 0.0.1`（`0900e59`）
+- **iOS 自签更新链路**：更新检查指向 `maple1314who/zremote`；设置页更新面板提供未签名 IPA 下载、AltStore/SideStore 更新源复制与发布页；启动后 24h 静默检查并提示；AltStore 源由 GitHub Pages 托管并在 Release 后自动刷新（`0900e59`）
+
 ### 变更
 
 - **远控服务切换为 LCode**：导入 `https://code.lemon.vin/p/<roomId>#c=<capability>` 配对链接，首次进入需在桌面端确认；同一房间重开免二次确认（配对能力一次性、5 分钟过期）（`3d1777f`）
