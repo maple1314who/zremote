@@ -4,27 +4,27 @@
 
 ## [Unreleased]
 
-> 本轮为 ZCode-only → LCode-only 远控适配（第一期：会话连通优先）。**尚未提交**，提交哈希待提交后回填。
+> 本轮为 ZCode-only → LCode-only 远控适配（第一期：会话连通优先）。代码见提交 `3d1777f`；三端构建工作流见提交 `5a86845`。
 
 ### 变更
 
-- **远控服务切换为 LCode**：导入 `https://code.lemon.vin/p/<roomId>#c=<capability>` 配对链接，首次进入需在桌面端确认；同一房间重开免二次确认（配对能力一次性、5 分钟过期）
-- **彻底移除 ZCode 云能力**：账号登录 / 账号保险箱 / 账号设备列表 / 额度中心 / 领取与奖励页 / 激活上报 / 额度告警 / 端点探测全部下线；设备导入仅保留扫码、粘贴链接与系统深链
-- **旧 ZCode 设备记录不再静默删除**：保留展示并标记「已不支持」，由用户手动删除
-- **RPC 钩子适配 LCode 服务名**：优先发现 `lcodeAgentService` / `lcodeTaskService` / `lcodeSessionService`，保留旧名兜底；会话关闭码 4001–4008 均有对应中文提示
-- **深链与 Android App Links 改到 `code.lemon.vin/p/*`**；`zrsong://import?url=` 与 `zremote://import?url=` 可导入自建 Worker 域名的 `/p/` 链接
-- **安全存储**：配对 capability 写入 `flutter_secure_storage`，不再明文落 `shared_preferences`，也不进入日志
-- **保留的宿主 RPC 能力**：闲时任务 / 自动化、用量统计、模型设置、Git、资产（Skills / MCP / Hooks / Memory）、审批与完成 / 失败通知、桌面设置遥控
+- **远控服务切换为 LCode**：导入 `https://code.lemon.vin/p/<roomId>#c=<capability>` 配对链接，首次进入需在桌面端确认；同一房间重开免二次确认（配对能力一次性、5 分钟过期）（`3d1777f`）
+- **彻底移除 ZCode 云能力**：账号登录 / 账号保险箱 / 账号设备列表 / 额度中心 / 领取与奖励页 / 激活上报 / 额度告警 / 端点探测全部下线；设备导入仅保留扫码、粘贴链接与系统深链（`3d1777f`）
+- **旧 ZCode 设备记录不再静默删除**：保留展示并标记「已不支持」，由用户手动删除（`3d1777f`）
+- **RPC 钩子适配 LCode 服务名**：优先发现 `lcodeAgentService` / `lcodeTaskService` / `lcodeSessionService`，保留旧名兜底；会话关闭码 4001–4008 均有对应中文提示（`3d1777f`）
+- **深链与 Android App Links 改到 `code.lemon.vin/p/*`**；`zrsong://import?url=` 与 `zremote://import?url=` 可导入自建 Worker 域名的 `/p/` 链接（`3d1777f`）
+- **安全存储**：配对 capability 写入 `flutter_secure_storage`，不再明文落 `shared_preferences`，也不进入日志（`3d1777f`）
+- **保留的宿主 RPC 能力**：闲时任务 / 自动化、用量统计、模型设置、Git、资产（Skills / MCP / Hooks / Memory）、审批与完成 / 失败通知、桌面设置遥控（`3d1777f`）
 
 ### 修复
 
-- **iOS 启动即闪退**：iOS 26/27 SDK 构建的 App 必须采用 UIScene 生命周期，原工程仍是旧版 `UIMainStoryboardFile` 启动方式，启动即被 UIKit 拒绝（日志 `UIScene life cycle is required for apps built with this SDK`）。已按 Flutter 3.35+ 迁移口径补 `UIApplicationSceneManifest` 与 `SceneDelegate`（继承 `FlutterSceneDelegate`），插件注册迁到 `didInitializeImplicitFlutterEngine`；模拟器实测可正常启动进入首页
-- **品牌残留文案**：首页空态、用量页空态、模型设置（MCP 配额行、智能配置 / 上下文窗口帮助文案）、设备管理示意图中的「ZCode」改为「LCode」
-- **回前台不再整页重载**：写通道探测失败时先确认 WebView 是否仍可执行 JS，页面还活着就不重载、交给网页客户端自行重连，避免切回前台时白屏 / 重连动画（实测切后台 60 秒回前台：日志 `write-path dead but page alive -> skip reload`，会话界面保持在原处）
+- **iOS 启动即闪退**：iOS 26/27 SDK 构建的 App 必须采用 UIScene 生命周期，原工程仍是旧版 `UIMainStoryboardFile` 启动方式，启动即被 UIKit 拒绝（日志 `UIScene life cycle is required for apps built with this SDK`）。已按 Flutter 3.35+ 迁移口径补 `UIApplicationSceneManifest` 与 `SceneDelegate`（继承 `FlutterSceneDelegate`），插件注册迁到 `didInitializeImplicitFlutterEngine`；模拟器实测可正常启动进入首页（`3d1777f`）
+- **品牌残留文案**：首页空态、用量页空态、模型设置（MCP 配额行、智能配置 / 上下文窗口帮助文案）、设备管理示意图中的「ZCode」改为「LCode」（`3d1777f`）
+- **回前台不再整页重载**：写通道探测失败时先确认 WebView 是否仍可执行 JS，页面还活着就不重载、交给网页客户端自行重连，避免切回前台时白屏 / 重连动画（实测切后台 60 秒回前台：日志 `write-path dead but page alive -> skip reload`，会话界面保持在原处）（`3d1777f`）
 
 ### 文档
 
-- 新增 `docs/架构设计/子系统-远程连接.md` 与 `docs/开发计划/20261128-2132-LCode远控适配-开发计划.md`；账号 / 额度 / 领取三个子系统设计改为「已移除」墓碑页
+- 新增 `docs/架构设计/子系统-远程连接.md` 与 `docs/开发计划/20261128-2132-LCode远控适配-开发计划.md`；账号 / 额度 / 领取三个子系统设计改为「已移除」墓碑页（`3d1777f`）
 
 ## [2.3.0] - 2026-11-18
 
