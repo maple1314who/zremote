@@ -240,27 +240,30 @@ void main() {
 
     testWidgets('iOS：点更新行打开面板，提供 IPA 与 AltStore 更新源', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final adapter = _StubAdapter()
-        ..responder = () => _release('v2.1.0');
-      updateCheckerFactory = ({required currentVersion}) =>
-          UpdateChecker(
-            client: Dio()..httpClientAdapter = adapter,
-            currentVersion: currentVersion,
-          );
+      try {
+        final adapter = _StubAdapter()
+          ..responder = () => _release('v2.1.0');
+        updateCheckerFactory = ({required currentVersion}) =>
+            UpdateChecker(
+              client: Dio()..httpClientAdapter = adapter,
+              currentVersion: currentVersion,
+            );
 
-      await _pumpSettings(tester);
-      await _revealUpdateTile(tester);
-      await tester.tap(find.text('检查更新'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('发现新版本 2.1.0'));
-      await tester.pumpAndSettle();
+        await _pumpSettings(tester);
+        await _revealUpdateTile(tester);
+        await tester.tap(find.text('检查更新'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('发现新版本 2.1.0'));
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('update-download-ipa')), findsOneWidget);
-      expect(find.byKey(const Key('update-altstore-source')), findsOneWidget);
-      expect(find.text('复制 AltStore 更新源'), findsOneWidget);
-      expect(find.textContaining('iOS 不允许应用内直接安装'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+        expect(find.byKey(const Key('update-download-ipa')), findsOneWidget);
+        expect(find.byKey(const Key('update-altstore-source')), findsOneWidget);
+        expect(find.text('复制 AltStore 更新源'), findsOneWidget);
+        expect(find.textContaining('iOS 不允许应用内直接安装'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
 
     testWidgets('检查失败：SnackBar 带原因 + 重试可用（403 限流）', (tester) async {
