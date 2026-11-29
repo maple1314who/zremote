@@ -23,7 +23,7 @@ void main() {
   final device = RemoteDevice(
     id: 'd1',
     baseUrl: 'https://relay.example.com',
-    params: const {'sid': 'sid-abcdef123456', 'hash': 'h'},
+    roomId: 'TestRoom123456',
     label: '工作机',
     createdAt: DateTime(2026, 9, 1),
   );
@@ -267,7 +267,7 @@ void main() {
     expect(find.text('93%'), findsOneWidget);
     expect(find.text('每周额度'), findsOneWidget);
     expect(find.text('57%'), findsOneWidget);
-    expect(find.text('ZCode MCP'), findsOneWidget);
+    expect(find.text('LCode MCP'), findsOneWidget);
     expect(find.text('100%'), findsOneWidget);
     expect(find.text('09-25'), findsNWidgets(2));
     expect(bridge.commands.length, 4);
@@ -538,7 +538,6 @@ void main() {
                   context: sheetHost,
                   device: device,
                   onAutomationPressed: () {},
-                  onClaimPressed: () {},
                   onUsagePressed: () {},
                   onModelSettingsPressed: () => taps++,
                 ),

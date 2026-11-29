@@ -40,7 +40,7 @@ class _StubDevices extends DeviceListNotifier {
 RemoteDevice _device(String id) => RemoteDevice(
   id: id,
   baseUrl: 'https://example.invalid',
-  params: const {},
+  roomId: 'TestRoom123456',
   label: 'lab',
   createdAt: DateTime(2026),
 );

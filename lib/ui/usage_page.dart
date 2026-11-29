@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' as intl;
 
 import '../l10n/app_localizations.dart';
 import '../models/device.dart';
@@ -11,7 +12,6 @@ import '../state/service_readiness.dart';
 import '../state/session_status.dart';
 import '../theme.dart';
 import 'bevel_card.dart';
-import 'claim_ticket_dialog.dart';
 import 'inlaid_well.dart';
 import 'section_label.dart';
 import 'showcase_bits.dart';
@@ -883,7 +883,9 @@ class _UsagePageState extends ConsumerState<UsagePage> {
 }
 
 String _smartCount(int v, String locale) =>
-    v >= 100000 ? ClaimFormat.compact(v, locale) : ClaimFormat.grouped(v);
+    v >= 100000
+        ? intl.NumberFormat.compact(locale: locale).format(v)
+        : intl.NumberFormat('#,##0').format(v);
 
 class _TrendSeries {
   const _TrendSeries({

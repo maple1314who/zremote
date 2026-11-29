@@ -14,10 +14,10 @@ abstract final class ServiceProbe {
     'onboardingRecordService',
     'credentialService',
     'broadcastService',
-    'zcodeTaskService',
+    'lcodeTaskService',
     'windowControllerService',
-    'zcodeAgentService',
-    'zcodeSessionService',
+    'lcodeAgentService',
+    'lcodeSessionService',
     'cuaPermissionService',
     'conversationShareService',
     'fileWatcherService',
@@ -52,7 +52,7 @@ abstract final class ServiceProbe {
       'getCodingPlanUsageSnapshot',
       'useCodingPlanReset',
     ],
-    'zcodeTaskService': [
+    'lcodeTaskService': [
       'respondPermission',
       'respondElicitation',
       'stopGeneration',
@@ -63,7 +63,7 @@ abstract final class ServiceProbe {
       'mutateTask',
       'subscribeControllerV4',
     ],
-    'zcodeAgentService': [
+    'lcodeAgentService': [
       'listAutomationRuns',
       'restartAutomation',
       'listSavedWorkflows',
@@ -108,7 +108,7 @@ abstract final class ServiceProbe {
   static const List<String> candidateServices = [
     'offPeakTaskService',
     'offPeakQueueService',
-    'zcodeAgentService',
+    'lcodeAgentService',
     'agentService',
     'automationService',
     'usageStatsService',
@@ -122,7 +122,7 @@ abstract final class ServiceProbe {
     'modelService',
     'settingService',
     'settingsService',
-    'zcodeTaskService',
+    'lcodeTaskService',
     'gitService',
     'skillsService',
     'commandsService',
@@ -138,7 +138,7 @@ abstract final class ServiceProbe {
     'usageStatsService': ['getAppUsageSnapshot', 'getEntitlementSnapshot'],
     'codingPlanSubscriptionService': ['getManualClaimPlanPreviews'],
     'offPeakTaskService': ['list'],
-    'zcodeAgentService': ['listAllAutomations', 'listAutomationRuns'],
+    'lcodeAgentService': ['listAllAutomations', 'listAutomationRuns'],
     'providerSettingsService': ['getView'],
     'modelSelectionService': ['getView'],
   };

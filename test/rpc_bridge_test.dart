@@ -40,7 +40,7 @@ void main() {
     final pending = bridge.call('zcode-agent', 'listAllAutomations');
     await pumpEventQueue();
     final c = callOf(dispatch.commands.single);
-    expect(c.svc, 'zcodeAgentService');
+    expect(c.svc, 'lcodeAgentService');
     expect(c.method, 'listAllAutomations');
     expect(c.args, isEmpty);
     bridge.onSvcResult(
@@ -492,7 +492,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       server.push({
         'i': 7,
-        's': 'zcodeAgentService',
+        's': 'lcodeAgentService',
         'm': 'listAllAutomations',
         'a': 'W10=',
       });
@@ -591,6 +591,13 @@ void main() {
         jsonEncode({'i': callOf(dispatch.commands[2]).id, 'ok': false,
           'e': 'no-services'}),
       );
+      await pumpEventQueue();
+      // LCode fork 的 zcode-agent 有 4 个候选（lcode/zcode/agent/automation）。
+      expect(dispatch.commands, hasLength(4));
+      bridge.onSvcResult(
+        jsonEncode({'i': callOf(dispatch.commands[3]).id, 'ok': false,
+          'e': 'no-services'}),
+      );
       await pendingThrows;
       // 全部候选 no-services 才上报不可用。
       expect(states, [false]);
@@ -625,7 +632,7 @@ void main() {
       // 先挂监听再回喂：错误传播经由无监听 future 时会被 zone 判为 unhandled。
       final p1 = bridge.call('zcode-agent', 'listAllAutomations');
       final p1Throws = expectLater(p1, throwsA(isA<RpcRemoteException>()));
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await pumpEventQueue();
         bridge.onSvcResult(
           jsonEncode({'i': callOf(dispatch.commands[i]).id, 'ok': false,
@@ -639,19 +646,19 @@ void main() {
       final p2 = bridge.call('zcode-agent', 'listAllAutomations');
       final p2Done = expectLater(p2, completes);
       await pumpEventQueue();
-      // p1 已占 3 条命令；p2 先主名（no-services），再别名成功。
-      expect(dispatch.commands, hasLength(4));
+      // p1 已占 4 条命令；p2 先主名（no-services），再别名成功。
+      expect(dispatch.commands, hasLength(5));
       bridge.onSvcResult(
         jsonEncode({
-          'i': callOf(dispatch.commands[3]).id,
+          'i': callOf(dispatch.commands[4]).id,
           'ok': false,
           'e': 'no-services',
         }),
       );
       await pumpEventQueue();
-      expect(dispatch.commands, hasLength(5));
+      expect(dispatch.commands, hasLength(6));
       bridge.onSvcResult(
-        jsonEncode({'i': callOf(dispatch.commands[4]).id, 'ok': true, 'r': '[]'}),
+        jsonEncode({'i': callOf(dispatch.commands[5]).id, 'ok': true, 'r': '[]'}),
       );
       await p2Done;
       // 别名成功同样上报就绪。

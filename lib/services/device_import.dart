@@ -1,21 +1,24 @@
 import '../models/device.dart';
 
-RemoteDevice? findDuplicateBySid(
+/// 同一房间去重：`baseUrl`（Worker 源站）+ `roomId` 相同即视为同一设备。
+RemoteDevice? findDuplicateByRoom(
   List<RemoteDevice> existing,
   RemoteDevice candidate,
 ) {
-  if (candidate.sid.isEmpty) return null;
+  if (candidate.roomId.isEmpty) return null;
   for (final d in existing) {
-    if (d.sid == candidate.sid) return d;
+    if (d.baseUrl == candidate.baseUrl && d.roomId == candidate.roomId) {
+      return d;
+    }
   }
   return null;
 }
 
-RemoteDevice? findDuplicateBySidExcept(
+RemoteDevice? findDuplicateByRoomExcept(
   List<RemoteDevice> existing,
   RemoteDevice candidate,
   String selfId,
-) => findDuplicateBySid(
+) => findDuplicateByRoom(
   [for (final d in existing) if (d.id != selfId) d],
   candidate,
 );

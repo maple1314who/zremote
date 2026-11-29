@@ -33,7 +33,7 @@ class _FakeKeepAliveNotifier extends KeepAliveEnabledNotifier {
 RemoteDevice _device(String sid) => RemoteDevice(
       id: 'id-$sid',
       baseUrl: 'https://zcode.z.ai/remote/v4',
-      params: {'sid': sid, 'hash': 'h'},
+      roomId: 'TestRoom123456',
       label: '设备$sid',
       createdAt: DateTime(2026, 1, 1),
     );

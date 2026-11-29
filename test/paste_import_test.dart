@@ -30,8 +30,8 @@ class _FakeKeepAliveNotifier extends KeepAliveEnabledNotifier {
 
 RemoteDevice _device(String sid) => RemoteDevice(
       id: 'id-$sid',
-      baseUrl: 'https://zcode.z.ai/remote/v4',
-      params: {'sid': sid, 'hash': 'h'},
+      baseUrl: 'https://code.lemon.vin',
+      roomId: 'TestRoom123456',
       label: '设备$sid',
       createdAt: DateTime(2026, 1, 1),
     );
@@ -78,7 +78,7 @@ void main() {
     await tester.pumpAndSettle();
 
     const dupUrl =
-        'https://zcode.z.ai/remote/v4?sid=testdup831&hash=fake123';
+        'https://code.lemon.vin/p/TestRoom123456#c=CapAbCd1234567890';
 
     await tester.tap(find.byTooltip('扫码导入'));
     await tester.pumpAndSettle();
@@ -123,7 +123,7 @@ void main() {
 
   testWidgets('smart-clip：剪贴板合法凭证亮胶囊，点按一键填入', (tester) async {
     const dupUrl =
-        'https://zcode.z.ai/remote/v4?sid=clipfill31&hash=fake123';
+        'https://code.lemon.vin/p/RoomClipFill31#c=CapAbCd1234567890';
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
           if (call.method == 'Clipboard.getData') return {'text': dupUrl};
@@ -161,23 +161,22 @@ void main() {
     expect(find.textContaining('/ 256 字符'), findsOneWidget);
   });
 
-  testWidgets('V2 链接可导入并显示 V2 登录提示与徽标', (tester) async {
+  testWidgets('LCode 重连链接（无 capability）可导入，显示房间后缀徽标', (tester) async {
     await _pumpManage(tester, [_device('testold19')]);
     await tester.pumpAndSettle();
 
-    const v2Url =
-        'https://zcode.z.ai/remote/v4?app_version=3.16.1&sid=d_test019'
-        '&mid=00000000-0000-4000-8000-000000000000&name=TEST-DESKTOP';
+    const reconnectUrl =
+        'https://code.lemon.vin/p/RoomAbCd123456?name=TEST-DESKTOP';
 
     await tester.tap(find.byTooltip('扫码导入'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('粘贴链接导入'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), v2Url);
+    await tester.enterText(find.byType(TextField), reconnectUrl);
     await tester.pump();
 
-    expect(find.text('V2 链接已识别；进入后需在页面内登录账号'), findsOneWidget);
-    expect(find.text('格式校验通过'), findsNothing);
+    expect(find.text('格式校验通过'), findsOneWidget);
+    expect(find.text('V2 链接已识别；进入后需在页面内登录账号'), findsNothing);
 
     await tester.tap(
       find
@@ -190,8 +189,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('TEST-DESKTOP'), findsOneWidget);
-    // 20261117-1230 R3：徽标改读真实 app_version，不再是静态「V2 账号」。
-    expect(find.text('v3.16.1'), findsOneWidget);
+    expect(find.text('v3.16.1'), findsNothing);
     expect(find.text('V2 账号'), findsNothing);
     expect(find.text('设备testold19'), findsOneWidget);
   });

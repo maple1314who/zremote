@@ -14,7 +14,7 @@ void main() {
   final device = RemoteDevice(
     id: 'd1',
     baseUrl: 'https://relay.example.com',
-    params: const {'sid': 'sid-abcdef123456', 'hash': 'h'},
+    roomId: 'TestRoom123456',
     label: '工作机',
     createdAt: DateTime(2026, 9, 1),
   );
@@ -360,12 +360,11 @@ void main() {
   // 复用 State（initState 不再执行），全部失败的页面必须独立用例。
   testWidgets('运行历史 tab：全部数据源失败 → 错误横幅 + 重试恢复', (tester) async {
     final allFail = ScriptedBridge(
-      script: const [[], [], [], [], []],
-      // 别名探测（P1-3）：list 2 候选 + autos 3 候选 = 5 条全失败
-      //（automations 失败时不再逐计划拉 runs，命令链止于此）。
+      script: const [[], [], [], [], [], []],
+      // 别名探测：list 2 候选 + autos 4 候选（LCode 增 lcode* 主名）= 6 条全失败。
       errors: {
         0: 'no-services', 1: 'no-services', 2: 'no-services',
-        3: 'no-services', 4: 'no-services',
+        3: 'no-services', 4: 'no-services', 5: 'no-services',
       },
     );
     await pumpPage(tester, bridge: allFail);

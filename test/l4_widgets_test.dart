@@ -38,10 +38,10 @@ class _FakeDeviceListNotifier extends DeviceListNotifier {
     final updated = RemoteDevice(
       id: target.id,
       baseUrl: target.baseUrl,
+      roomId: target.roomId,
       params: params,
       label: target.label,
       createdAt: target.createdAt,
-      kind: target.kind,
     );
     var next = [
       for (final d in state)
@@ -62,10 +62,10 @@ class _FakeDeviceListNotifier extends DeviceListNotifier {
           RemoteDevice(
             id: d.id,
             baseUrl: d.baseUrl,
+            roomId: d.roomId,
             params: {...d.params, 'notifyOverride': override},
             label: d.label,
             createdAt: d.createdAt,
-            kind: d.kind,
           )
         else
           d,
@@ -87,8 +87,8 @@ const keepaliveChannel = MethodChannel('zremote/keepalive');
 
 RemoteDevice _device(String id, {String label = ''}) => RemoteDevice(
       id: id,
-      baseUrl: 'https://zcode.z.ai/remote/v4',
-      params: {'sid': 's-$id', 'hash': 'h'},
+      baseUrl: 'https://code.lemon.vin',
+      roomId: 'Room${id}12345678',
       label: label,
       createdAt: DateTime(2026, 1, 1),
     );
@@ -153,9 +153,9 @@ void main() {
 
       await scrollTo('自动锁定延时');
       expect(find.text('自动锁定延时'), findsOneWidget);
-      await scrollTo('自动领取结果');
-      expect(find.text('需人工验证码'), findsOneWidget);
-      expect(find.text('免打扰时段'), findsOneWidget);
+      await scrollTo('免打扰时段');
+      expect(find.text('审批与输入阻断提醒'), findsOneWidget);
+      expect(find.text('长任务完成通知'), findsOneWidget);
       await scrollTo('会话行为');
       expect(find.text('新任务默认权限模式'), findsOneWidget);
       expect(find.text('启动恢复策略'), findsOneWidget);
@@ -392,7 +392,6 @@ group('工具箱列数自适应（P4-5）', () {
             child: ToolboxSheet(
               device: _device('d1'),
               onAutomationPressed: () {},
-              onClaimPressed: () {},
               onUsagePressed: () {},
               onModelSettingsPressed: () {},
             ),

@@ -7,7 +7,7 @@ void main() {
   Map<String, dynamic> dumpPayload({
     List<String> keys = const [
       'fileService',
-      'zcodeAgentService',
+      'lcodeAgentService',
       'offPeakTaskService',
       'usageStatsService',
     ],
@@ -35,7 +35,7 @@ void main() {
       ],
     );
     expect(
-      ServiceProbe.methodChecks['zcodeTaskService'],
+      ServiceProbe.methodChecks['lcodeTaskService'],
       containsAll(['respondPermission', 'respondElicitation']),
     );
     expect(
@@ -51,7 +51,7 @@ void main() {
     // L2 后半（P1-4/7/8）八频道为单候选，主名与 rpc_bridge 频道表追加行
     // 一一对应（L7 纪律：候选清单改动按数核对）。
     const l2SecondHalfPrimaries = [
-      'zcodeTaskService',
+      'lcodeTaskService',
       'gitService',
       'skillsService',
       'commandsService',
@@ -312,8 +312,8 @@ void main() {
                 'codingPlanSubscriptionService.getManualClaimPlanPreviews':
                     'no-svc',
                 'offPeakTaskService.list': true,
-                'zcodeAgentService.listAllAutomations': false,
-                'zcodeAgentService.listAutomationRuns': true,
+                'lcodeAgentService.listAllAutomations': false,
+                'lcodeAgentService.listAutomationRuns': true,
                 'providerSettingsService.getView': true,
                 'modelSelectionService.getView': false,
               },
@@ -326,7 +326,7 @@ void main() {
         'usageStatsService': isTrue,
         'codingPlanSubscriptionService': isFalse,
         'offPeakTaskService': isTrue,
-        'zcodeAgentService': isTrue,
+        'lcodeAgentService': isTrue,
         'providerSettingsService': isTrue,
         'modelSelectionService': isFalse,
       });

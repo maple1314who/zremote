@@ -7,16 +7,18 @@ import 'package:zremote/state/resume_reload.dart';
 import 'package:zremote/state/service_readiness.dart';
 import 'package:zremote/state/session_status.dart';
 import 'package:zremote/ui/toolbox_sheet.dart';
-import 'package:zremote/ui/claim_ticket_dialog.dart';
+import 'package:intl/intl.dart' as intl;
 import 'package:zremote/ui/usage_page.dart';
 
 import 'scripted_bridge.dart';
+
+String _compact(int v) => intl.NumberFormat.compact(locale: 'zh').format(v);
 
 void main() {
   final device = RemoteDevice(
     id: 'd1',
     baseUrl: 'https://relay.example.com',
-    params: const {'sid': 'sid-abcdef123456', 'hash': 'h'},
+    roomId: 'TestRoom123456',
     label: '工作机',
     createdAt: DateTime(2026, 9, 1),
   );
@@ -164,8 +166,8 @@ void main() {
       ],
     );
     await pumpPage(tester, bridge: bridge);
-    expect(find.text(ClaimFormat.compact(12345678, 'zh')), findsOneWidget);
-    expect(find.text(ClaimFormat.compact(990000, 'zh')), findsOneWidget);
+    expect(find.text(_compact(12345678)), findsOneWidget);
+    expect(find.text(_compact(990000)), findsOneWidget);
     expect(find.text('23 分 0 秒'), findsOneWidget);
     expect(find.text('3 天'), findsOneWidget);
     expect(find.text('9 天'), findsOneWidget);
@@ -327,10 +329,10 @@ void main() {
     );
     await pumpPage(tester, bridge: bridge);
     expect(find.byType(CircularProgressIndicator), findsWidgets);
-    expect(find.text(ClaimFormat.compact(12345678, 'zh')), findsNothing);
+    expect(find.text(_compact(12345678)), findsNothing);
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
-    expect(find.text(ClaimFormat.compact(12345678, 'zh')), findsOneWidget);
+    expect(find.text(_compact(12345678)), findsOneWidget);
     expect(find.text('使用热力图'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('usage-share')));
     await tester.pumpAndSettle();
@@ -355,7 +357,7 @@ void main() {
     await tester.pump();
     expect(find.text('页面服务暂不可用'), findsOneWidget);
     expect(find.text('刷新'), findsOneWidget);
-    expect(find.text(ClaimFormat.compact(12345678, 'zh')), findsNothing);
+    expect(find.text(_compact(12345678)), findsNothing);
     expect(bridge.commands.length, 3);
   });
 
@@ -396,7 +398,7 @@ void main() {
       errors: {1: 'boom monitor'},
     );
     await pumpPage(tester, bridge: bridge);
-    expect(find.text(ClaimFormat.compact(12345678, 'zh')), findsOneWidget);
+    expect(find.text(_compact(12345678)), findsOneWidget);
     expect(find.text('使用热力图'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('usage-note')));
     await tester.pumpAndSettle();
@@ -446,7 +448,6 @@ void main() {
                   context: sheetHost,
                   device: device,
                   onAutomationPressed: () {},
-                  onClaimPressed: () {},
                   onUsagePressed: () => taps++,
                   onModelSettingsPressed: () {},
                 ),
@@ -477,7 +478,7 @@ void main() {
       [rangedJson('7d', secondModel: 'GLM-4.5-Air')],
     ]);
     final container = await pumpPage(tester, bridge: bridge);
-    expect(find.text(ClaimFormat.compact(12345678, 'zh')), findsOneWidget);
+    expect(find.text(_compact(12345678)), findsOneWidget);
     expect(bridge.commands.length, 2);
 
     container.read(resumeReloadEpochProvider.notifier).bump();
@@ -492,7 +493,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(bridge.commands.length, 4);
-    expect(find.text(ClaimFormat.compact(12345678, 'zh')), findsOneWidget);
+    expect(find.text(_compact(12345678)), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('usage-share')));
     await tester.pumpAndSettle();
     expect(find.text('80.0%'), findsOneWidget);

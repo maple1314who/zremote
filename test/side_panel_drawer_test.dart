@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zremote/l10n/app_localizations.dart';
 import 'package:zremote/models/device.dart';
 import 'package:zremote/state/automation.dart';
-import 'package:zremote/services/service_probe.dart';
-import 'package:zremote/state/claim_entry.dart';
 import 'package:zremote/theme.dart';
 import 'package:zremote/ui/side_panel_drawer.dart';
 
@@ -13,14 +11,13 @@ void main() {
   final device = RemoteDevice(
     id: 'd1',
     baseUrl: 'https://relay.example.com',
-    params: const {'sid': 'sid-12345678', 'hash': 'h'},
+    roomId: 'TestRoom123456',
     label: '我的电脑',
     createdAt: DateTime(2026, 9, 1),
   );
 
   Widget buildHost({
     required VoidCallback onAuto,
-    required VoidCallback onClaim,
     VoidCallback? onUsage,
     Locale locale = const Locale('zh'),
     WidgetRef Function(WidgetRef)? onInit,
@@ -38,7 +35,6 @@ void main() {
               body: SidePanelDrawer(
                 device: device,
                 onAutomationPressed: onAuto,
-                onClaimPressed: onClaim,
                 onUsagePressed: onUsage ?? () {},
                 onModelSettingsPressed: () {},
               ),
@@ -50,26 +46,26 @@ void main() {
   }
 
   testWidgets('SidePanelDrawer 渲染标题与各功能卡片 (中文)', (tester) async {
-    await tester.pumpWidget(buildHost(onAuto: () {}, onClaim: () {}));
+    await tester.pumpWidget(buildHost(onAuto: () {}));
     await tester.pumpAndSettle();
 
     expect(find.text('功能工具箱'), findsOneWidget);
     expect(find.text('我的电脑'), findsNothing);
     expect(find.text('自动化调度'), findsOneWidget);
-    expect(find.text('权益中心'), findsOneWidget);
+    expect(find.text('桌面设置'), findsOneWidget);
     expect(find.text('用量统计'), findsOneWidget);
     expect(find.text('模型设置'), findsOneWidget);
   });
 
   testWidgets('SidePanelDrawer 渲染英文文本 (English)', (tester) async {
     await tester.pumpWidget(
-      buildHost(onAuto: () {}, onClaim: () {}, locale: const Locale('en')),
+      buildHost(onAuto: () {}, locale: const Locale('en')),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Toolbox'), findsOneWidget);
     expect(find.text('Automation'), findsOneWidget);
-    expect(find.text('Perks Center'), findsOneWidget);
+    expect(find.text('Desktop Settings'), findsOneWidget);
     expect(find.text('Usage'), findsOneWidget);
     expect(find.text('Models'), findsOneWidget);
   });
@@ -83,7 +79,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      buildHost(onAuto: () => autoTriggered = true, onClaim: () {}),
+      buildHost(onAuto: () => autoTriggered = true),
     );
     await tester.pumpAndSettle();
 
@@ -93,50 +89,6 @@ void main() {
     expect(autoTriggered, isTrue);
   });
 
-  // 修复回归锁（原断言「无 previews 命中仍禁用」编码的正是本缺陷：
-  // 把「有可领（业务）」当成「服务可用（能力）」回写，导致卡片永灰。
-  testWidgets('权益卡：无 previews 命中（业务态）不锁死点击', (tester) async {
-    bool claimTriggered = false;
-
-    tester.view.physicalSize = const Size(800, 1600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      buildHost(onAuto: () {}, onClaim: () => claimTriggered = true),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('权益中心'));
-    await tester.pumpAndSettle();
-    expect(claimTriggered, isTrue);
-  });
-
-  testWidgets('权益卡：服务不可用（能力态）才禁用点击 + 给原因', (tester) async {
-    bool claimTriggered = false;
-
-    tester.view.physicalSize = const Size(800, 1600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      buildHost(onAuto: () {}, onClaim: () => claimTriggered = true),
-    );
-    await tester.pumpAndSettle();
-
-    final element = tester.element(find.byType(SidePanelDrawer));
-    final container = ProviderScope.containerOf(element);
-    container
-        .read(claimServiceProvider.notifier)
-        .mark(device.id, false, reason: ClaimServiceProbe.reasonNoMethod);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('权益中心'));
-    await tester.pumpAndSettle();
-    expect(claimTriggered, isFalse);
-    expect(find.text('远端未提供领券服务，请升级远端后重试'), findsOneWidget);
-  });
-
   testWidgets('排队任务点亮「N 条排队」徽标，自动化卡可点', (tester) async {
     bool autoTriggered = false;
     tester.view.physicalSize = const Size(800, 1600);
@@ -144,7 +96,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      buildHost(onAuto: () => autoTriggered = true, onClaim: () {}),
+      buildHost(onAuto: () => autoTriggered = true),
     );
     await tester.pumpAndSettle();
 
@@ -171,29 +123,7 @@ void main() {
     expect(autoTriggered, isTrue);
   });
 
-  testWidgets('权益就绪后点击权益卡片触发 onClaimPressed 回调', (tester) async {
-    bool claimTriggered = false;
-    tester.view.physicalSize = const Size(800, 1600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      buildHost(onAuto: () {}, onClaim: () => claimTriggered = true),
-    );
-    await tester.pumpAndSettle();
-
-    final element = tester.element(find.byType(SidePanelDrawer));
-    final container = ProviderScope.containerOf(element);
-    container.read(claimEntryProvider.notifier).report(device.id, true);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('权益中心'));
-    await tester.pumpAndSettle();
-
-    expect(claimTriggered, isTrue);
-  });
-
-  testWidgets('有套餐且有排队任务、有待领权益时渲染对应状态徽标', (tester) async {
+  testWidgets('有排队任务时渲染对应状态徽标', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -205,7 +135,6 @@ void main() {
             body: SidePanelDrawer(
               device: device,
               onAutomationPressed: () {},
-              onClaimPressed: () {},
               onUsagePressed: () {},
               onModelSettingsPressed: () {},
             ),
@@ -218,7 +147,6 @@ void main() {
     final element = tester.element(find.byType(SidePanelDrawer));
     final container = ProviderScope.containerOf(element);
 
-    container.read(claimEntryProvider.notifier).report(device.id, true);
     container
         .read(automationProvider.notifier)
         .reportSubscribed(device.id, true);
@@ -230,10 +158,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2 条排队'), findsOneWidget);
-    expect(find.text('有可领'), findsOneWidget);
   });
 
-  testWidgets('在 showToolboxSheet 模式下点击已开通卡片会安全关闭面板并触发回调', (tester) async {
+  testWidgets('在 showToolboxSheet 模式下点击自动化卡片会安全关闭面板并触发回调', (tester) async {
     bool autoTriggered = false;
 
     await tester.pumpWidget(
@@ -251,7 +178,6 @@ void main() {
                     context: ctx,
                     device: device,
                     onAutomationPressed: () => autoTriggered = true,
-                    onClaimPressed: () {},
                     onUsagePressed: () {},
                     onModelSettingsPressed: () {},
                   ),
@@ -300,7 +226,6 @@ void main() {
                     context: ctx,
                     device: device,
                     onAutomationPressed: () {},
-                    onClaimPressed: () {},
                     onUsagePressed: () {},
                     onModelSettingsPressed: () {},
                   ),

@@ -296,13 +296,6 @@ class _DeviceClearTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          if ((device.params['app_version'] ?? '').isNotEmpty) ...[
-            Text(
-              "v${device.params['app_version']}",
-              style: TextStyle(fontSize: 10.5, color: context.zt.textLo),
-            ),
-            const SizedBox(width: 8),
-          ],
           busy
               ? const SizedBox(
                   width: 18,

@@ -13,12 +13,9 @@ import '../services/device_store.dart';
 import '../services/keepalive.dart';
 import '../services/update_checker.dart';
 import '../services/webview_profile.dart';
-import '../state/accounts.dart';
 import '../state/appearance.dart';
 import '../state/app_lifecycle.dart';
 import '../state/behavior.dart';
-import '../state/claim_config.dart';
-import '../state/claim_scheduler_hub.dart';
 import '../state/locale.dart';
 import '../state/notification_prefs.dart';
 import '../state/keepalive.dart';
@@ -30,7 +27,6 @@ import 'about_page.dart';
 import 'data_manage_page.dart';
 import 'haptics.dart';
 import 'platform_limits_section.dart';
-import 'login_web_page.dart';
 import 'section_label.dart';
 import 'sheet_shell.dart';
 
@@ -130,10 +126,6 @@ class SettingsPage extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
-            // 无设备登录入口（nodevice-a）：不依赖任何设备即可登录账号。
-            SectionLabel(l10n.acctSection),
-            const _CardGroup(children: [_AccountLoginTile()]),
-            const SizedBox(height: 16),
             SectionLabel(l10n.sectionAppearance),
             const _CardGroup(
               children: [
@@ -160,29 +152,6 @@ class SettingsPage extends ConsumerWidget {
                 _GroupDivider(),
                 _BatteryTile(),
               ],
-            ),
-            const SizedBox(height: 16),
-            SectionLabel(l10n.settingsClaimAutoSection),
-            const _CardGroup(
-              children: [
-                _ClaimAutoTile(),
-                _GroupDivider(),
-                _ClaimBatchButton(),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const _ClaimGlobalCountdown(),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(2, 0, 2, 0),
-              child: Text(
-                l10n.settingsClaimAutoHint,
-                style: TextStyle(
-                  fontSize: 11,
-                  height: 1.5,
-                  color: context.zt.textTertiary,
-                ),
-              ),
             ),
             const SizedBox(height: 16),
             SectionLabel(l10n.sectionNotifications),
@@ -338,40 +307,6 @@ class _TileRow extends StatelessWidget {
   }
 }
 
-/// 账号区登录入口（nodevice-a）：不依赖设备即可登录，凭据入账号库。
-class _AccountLoginTile extends ConsumerWidget {
-  const _AccountLoginTile();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context)!;
-    final count = ref.watch(accountsProvider).accounts.length;
-    return _TileRow(
-      title: l10n.loginEntryAccount,
-      subtitle: count > 0
-          ? l10n.acctLoginSubCount(count)
-          : l10n.acctLoginSub,
-      icon: Icons.login_rounded,
-      trailing: Icon(Icons.chevron_right, color: context.zt.textLo),
-      onTap: () => _open(context, ref),
-    );
-  }
-
-  Future<void> _open(BuildContext context, WidgetRef ref) async {
-    await Navigator.of(context).push<LoginWebOutcome>(
-      MaterialPageRoute<LoginWebOutcome>(
-        fullscreenDialog: true,
-        builder: (_) => const LoginWebPage(),
-      ),
-    );
-    if (!context.mounted) return;
-    unawaited(
-      ref.read(accountsProvider.notifier).reload().catchError((Object e) {
-        debugPrint('[zr-login] accounts reload failed: $e');
-      }),
-    );
-  }
-}
 
 class _LanguageTile extends ConsumerWidget {
   const _LanguageTile();
@@ -666,239 +601,6 @@ class _BatteryTile extends ConsumerStatefulWidget {
   ConsumerState<_BatteryTile> createState() => _BatteryTileState();
 }
 
-/// 全局自动领取总开关（20261117-1230 R1 单层语义）：
-/// 一键开启/关闭所有设备的自动领取（设备内单独设置过的除外），并作为
-/// 新加入设备的默认值。0 设备也可操作（L27 判据）。
-class _ClaimAutoTile extends ConsumerStatefulWidget {
-  const _ClaimAutoTile();
-
-  @override
-  ConsumerState<_ClaimAutoTile> createState() => _ClaimAutoTileState();
-}
-
-class _ClaimAutoTileState extends ConsumerState<_ClaimAutoTile> {
-  @override
-  void initState() {
-    super.initState();
-    // 读盘兜底（幂等）：内存态默认开，磁盘值可能已被上次会话改过。
-    unawaited(ref.read(claimGlobalEnabledProvider.notifier).load());
-  }
-
-  /// 一键切换：批量写入 → 即时同步已装配代理（R1-3）。
-  Future<void> _apply(bool value) async {
-    final changed = await ref
-        .read(claimGlobalEnabledProvider.notifier)
-        .applyAll(value);
-    if (changed.isEmpty || !mounted) return;
-    final hub = ref.read(claimSchedulerHubProvider.notifier);
-    for (final id in changed) {
-      // 直接读盘而非 claimConfigProvider.load（后者内存已有旧值会跳过读盘），
-      // 保证同步代理用的是本次批量写入后的最新配置。
-      final config = await DeviceStore.instance.claimAutoConfig(id);
-      hub.updateConfig(id, config);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = ref.watch(claimGlobalEnabledProvider);
-    final l10n = AppLocalizations.of(context)!;
-    return _TileRow(
-      title: l10n.settingsClaimAutoTitle,
-      subtitle: enabled ? l10n.settingsClaimAutoOn : l10n.settingsClaimAutoOff,
-      icon: Icons.auto_mode_rounded,
-      trailing: Switch(
-        key: const Key('settings-claim-auto-switch'),
-        value: enabled,
-        onChanged: _apply,
-      ),
-    );
-  }
-}
-
-/// 全局一键手动领取（20261117-1230）：一键领取所有在线设备当前可领套餐。
-/// 只处理 live 且已装配 WebView 的设备；逐台领取，单台失败不中断，
-/// 结束以 SnackBar 汇总（成功/失败/跳过台数）。0 设备可点（提示无在线设备）。
-class _ClaimBatchButton extends ConsumerStatefulWidget {
-  const _ClaimBatchButton();
-
-  @override
-  ConsumerState<_ClaimBatchButton> createState() => _ClaimBatchButtonState();
-}
-
-class _ClaimBatchButtonState extends ConsumerState<_ClaimBatchButton> {
-  bool _running = false;
-
-  Future<void> _run() async {
-    if (_running) return;
-    setState(() => _running = true);
-    final l10n = AppLocalizations.of(context)!;
-    try {
-      final result = await ref
-          .read(claimSchedulerHubProvider.notifier)
-          .claimAllLive();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            l10n.settingsClaimBatchSummary(
-              result.totalClaimed,
-              result.totalFailed,
-              result.totalNoPlans,
-              result.skipped,
-            ),
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _running = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final zt = context.zt;
-    return InkWell(
-      onTap: _running ? null : _run,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                color: zt.accent.withValues(alpha: 0.10),
-              ),
-              child: _running
-                  ? Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: zt.accent,
-                      ),
-                    )
-                  : Icon(Icons.card_giftcard_rounded, size: 17, color: zt.accent),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.settingsClaimBatchTitle,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: zt.textHi,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    l10n.settingsClaimBatchSub,
-                    style: TextStyle(fontSize: 11.5, color: zt.textLo),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 全局（多设备聚合）轮询倒计时（20261118-0110 G5）：所有已启用自动领取
-/// 设备中最早的下次检查时刻，1s tick 刷新。0 台启用时不渲染。
-class _ClaimGlobalCountdown extends ConsumerStatefulWidget {
-  const _ClaimGlobalCountdown();
-
-  @override
-  ConsumerState<_ClaimGlobalCountdown> createState() =>
-      _ClaimGlobalCountdownState();
-}
-
-class _ClaimGlobalCountdownState
-    extends ConsumerState<_ClaimGlobalCountdown> {
-  Timer? _ticker;
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final agents = ref.watch(claimSchedulerHubProvider);
-    var enabledCount = 0;
-    var anyInFlight = false;
-    DateTime? earliest;
-    for (final agent in agents.values) {
-      final snapshot = agent.snapshot();
-      if (!snapshot.enabled || !snapshot.running) continue;
-      enabledCount++;
-      if (snapshot.roundInFlight) anyInFlight = true;
-      final n = snapshot.nextRoundAt;
-      if (n != null && (earliest == null || n.isBefore(earliest))) {
-        earliest = n;
-      }
-    }
-    if (enabledCount == 0) return const SizedBox.shrink();
-
-    final l10n = AppLocalizations.of(context)!;
-    final zt = context.zt;
-    final text = anyInFlight
-        ? l10n.settingsClaimChecking
-        : earliest == null
-        ? null
-        : l10n.settingsClaimGlobalNext(
-            _countdownText(earliest.difference(DateTime.now())),
-            enabledCount,
-          );
-    if (text == null) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 0, 2, 0),
-      child: Row(
-        key: const Key('settings-claim-countdown'),
-        children: [
-          Icon(Icons.schedule_rounded, size: 13, color: zt.textTertiary),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: zrMono(fontSize: 11.5, color: zt.textTertiary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 剩余时长 mm:ss（超 1h 显示 h:mm:ss）。
-  static String _countdownText(Duration d) {
-    if (d.isNegative) d = Duration.zero;
-    String two(int v) => v.toString().padLeft(2, '0');
-    final h = d.inHours;
-    final m = d.inMinutes % 60;
-    final s = d.inSeconds % 60;
-    return h > 0 ? '$h:$two($m):$two($s)' : '${two(m)}:$two($s)';
-  }
-}
-
 class _BatteryTileState extends ConsumerState<_BatteryTile> {
   bool? _ignored;
   bool _blocked = false;
@@ -1024,31 +726,6 @@ class _NotificationCard extends ConsumerWidget {
           (v) => notifier.set(prefs.copyWith(fail: v)),
         ),
         const _GroupDivider(),
-        // P3-1 新类型：自动领取结果 / 需人工验证码 / 额度耗尽（占位）。
-        tile(
-          l10n.settingsNotifClaimResult,
-          l10n.settingsNotifClaimResultSub,
-          prefs.claimResult,
-          (v) => notifier.set(prefs.copyWith(claimResult: v)),
-        ),
-        const _GroupDivider(),
-        tile(
-          l10n.settingsNotifCaptcha,
-          l10n.settingsNotifCaptchaSub,
-          prefs.captchaManual,
-          (v) => notifier.set(prefs.copyWith(captchaManual: v)),
-        ),
-        const _GroupDivider(),
-        tile(
-          l10n.settingsNotifQuotaLow,
-          l10n.settingsNotifQuotaLowSub,
-          prefs.quotaLow,
-          (v) => notifier.set(prefs.copyWith(quotaLow: v)),
-        ),
-        if (prefs.quotaLow) ...[
-          const _GroupDivider(),
-          _QuotaThresholdTile(prefs: prefs),
-        ],
         const _GroupDivider(),
         _DndTile(prefs: prefs),
         Padding(
@@ -1132,98 +809,6 @@ class _DndTile extends ConsumerWidget {
   }
 }
 
-/// 额度预警阈值滑杆（额度消耗预警）：50–100%，步进 1；拖动结束才落盘。
-class _QuotaThresholdTile extends ConsumerStatefulWidget {
-  const _QuotaThresholdTile({required this.prefs});
-
-  final NotificationPrefs prefs;
-
-  @override
-  ConsumerState<_QuotaThresholdTile> createState() => _QuotaThresholdTileState();
-}
-
-class _QuotaThresholdTileState extends ConsumerState<_QuotaThresholdTile> {
-  late double _value = widget.prefs.quotaAlertThreshold.toDouble();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final zt = context.zt;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  color: zt.warn.withValues(alpha: 0.10),
-                ),
-                child: Icon(
-                  Icons.warning_amber_rounded,
-                  size: 17,
-                  color: zt.warn,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.settingsNotifQuotaThreshold,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: zt.textHi,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      l10n.settingsNotifQuotaThresholdSub,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.4,
-                        color: zt.textLo,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                '${_value.round()}%',
-                style: zrMono(
-                  fontSize: 13,
-                  weight: FontWeight.w700,
-                  color: zt.textHi,
-                ),
-              ),
-            ],
-          ),
-          Slider(
-            key: const Key('quota-threshold-slider'),
-            value: _value,
-            min: 50,
-            max: 100,
-            divisions: 50,
-            label: '${_value.round()}%',
-            onChanged: (v) => setState(() => _value = v),
-            onChangeEnd: (v) {
-              ZrHaptics.tap();
-              ref
-                  .read(notificationPrefsProvider.notifier)
-                  .set(widget.prefs.copyWith(quotaAlertThreshold: v.round()));
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// 会话行为（P3-4）。
 /// 权限模式中文标签（复用 automation 表单既有 key，避免同一语义两套文案）。

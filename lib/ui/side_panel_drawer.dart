@@ -10,14 +10,12 @@ class SidePanelDrawer extends StatelessWidget {
     super.key,
     required this.device,
     required this.onAutomationPressed,
-    required this.onClaimPressed,
     required this.onUsagePressed,
     required this.onModelSettingsPressed,
   });
 
   final RemoteDevice device;
   final VoidCallback onAutomationPressed;
-  final VoidCallback onClaimPressed;
   final VoidCallback onUsagePressed;
   final VoidCallback onModelSettingsPressed;
 
@@ -26,7 +24,6 @@ class SidePanelDrawer extends StatelessWidget {
     return ToolboxSheet(
       device: device,
       onAutomationPressed: onAutomationPressed,
-      onClaimPressed: onClaimPressed,
       onUsagePressed: onUsagePressed,
       onModelSettingsPressed: onModelSettingsPressed,
     );

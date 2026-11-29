@@ -216,6 +216,9 @@ abstract final class EventObserver {
   var zrSvcFailAt = 0;
   var zrSvcFindInterval = 1500;
   var zrCoreServices = [
+    'lcodeAgentService',
+    'lcodeTaskService',
+    'lcodeSessionService',
     'zcodeAgentService',
     'offPeakTaskService',
     'usageStatsService',

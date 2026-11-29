@@ -102,7 +102,13 @@ class RpcBridge {
   /// 主名 no-services 时依次探测）。探测成功的结果按会话缓存。
   static const Map<String, List<String>> _serviceCandidatesByChannel = {
     'off-peak-task': ['offPeakTaskService', 'offPeakQueueService'],
-    'zcode-agent': ['zcodeAgentService', 'agentService', 'automationService'],
+    // LCode fork 把 agent/task 服务改名 lcode*；旧名保留为兜底候选。
+    'zcode-agent': [
+      'lcodeAgentService',
+      'zcodeAgentService',
+      'agentService',
+      'automationService',
+    ],
     'usage-stats': ['usageStatsService', 'usageService'],
     'zr-probe': ['__zrProbe'],
     'coding-plan-subscription': [
@@ -117,7 +123,7 @@ class RpcBridge {
     // V2 P1-4/P1-7/P1-8 追加频道（只追加，不改既有行）。
     // 全部为单一候选：宿主服务名与开源版 ServiceChannels 注册名一致，
     // 无别名兜底必要；no-services 直接按原语义抛出。
-    'zcode-task': ['zcodeTaskService'],
+    'zcode-task': ['lcodeTaskService', 'zcodeTaskService'],
     'git': ['gitService'],
     'skills': ['skillsService'],
     'commands': ['commandsService'],

@@ -12,22 +12,18 @@ import '../services/device_import.dart';
 import '../services/keepalive.dart';
 import '../services/notifier.dart' show NotificationGatePolicy, ZrNotifyOverride;
 import '../services/link_builder.dart';
-import '../state/accounts.dart';
 import '../state/app_lifecycle.dart';
 import '../state/behavior.dart';
-import '../state/claim_history.dart';
 import '../state/session_pool.dart';
 import '../state/keepalive.dart';
 import '../state/session_status.dart';
 import '../state/event_feed.dart';
 import '../theme.dart';
 import '../models/device_label.dart';
-import 'account_vault_page.dart';
 import 'bevel_card.dart';
 import 'haptics.dart';
 import 'hw_chip.dart';
 import 'inlaid_well.dart';
-import 'login_web_page.dart';
 import 'section_label.dart';
 import 'sheet_shell.dart';
 import 'showcase_bits.dart';
@@ -90,8 +86,6 @@ class ManagePage extends ConsumerWidget {
                     _EmptyHint(
                       onScan: () => _openScanner(context, ref),
                       onPaste: () => _showPasteDialog(context, ref),
-                      onLogin: () => _openLogin(context, ref),
-                      onAccountVault: () => _openAccountVault(context, ref),
                     )
                   else ...[
                     _TelemetryBanner(devices: devices),
@@ -138,7 +132,6 @@ class ManagePage extends ConsumerWidget {
                     ),
                     _AddDeviceCard(
                       onTap: () => _showImportSheet(context, ref),
-                      onLogin: () => _openLogin(context, ref),
                     ),
                   ],
                 ],
@@ -147,19 +140,6 @@ class ManagePage extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-
-  /// 0 设备入口：打开账号库（device: null），可从全局活跃账号导入已注册设备。
-  Future<void> _openAccountVault(BuildContext context, WidgetRef ref) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const AccountVaultPage()),
-    );
-    if (!context.mounted) return;
-    unawaited(
-      ref.read(accountsProvider.notifier).reload().catchError((Object e) {
-        debugPrint('[zr-vault] reload failed: $e');
-      }),
     );
   }
 
@@ -219,22 +199,6 @@ class ManagePage extends ConsumerWidget {
               sub: l10n.importSheetPasteSub,
               value: 'paste',
             ),
-            const Divider(height: 1, indent: 20, endIndent: 20),
-            entry(
-              key: const Key('import-sheet-login'),
-              icon: Icons.login_rounded,
-              label: l10n.loginEntryAccount,
-              sub: l10n.loginEntrySheetSub,
-              value: 'login',
-            ),
-            // 20261117-1230 R2：有设备后也可从账号库添加设备（弹框最后一项）。
-            entry(
-              key: const Key('import-sheet-account-vault'),
-              icon: Icons.account_circle_outlined,
-              label: l10n.acctVaultEntry,
-              sub: l10n.devicesAddFromAccount,
-              value: 'account-vault',
-            ),
           ],
         );
       },
@@ -245,10 +209,6 @@ class ManagePage extends ConsumerWidget {
         await _openScanner(context, ref);
       case 'paste':
         await _showPasteDialog(context, ref);
-      case 'login':
-        await _openLogin(context, ref);
-      case 'account-vault':
-        await _openAccountVault(context, ref);
     }
   }
 
@@ -258,22 +218,6 @@ class ManagePage extends ConsumerWidget {
         fullscreenDialog: true,
         builder: (_) => const ScannerPage(),
       ),
-    );
-  }
-
-  /// 无设备登录：不依赖任何设备，凭据入账号库；落地态在 [LoginWebPage] 内。
-  Future<void> _openLogin(BuildContext context, WidgetRef ref) async {
-    await Navigator.of(context).push<LoginWebOutcome>(
-      MaterialPageRoute<LoginWebOutcome>(
-        fullscreenDialog: true,
-        builder: (_) => const LoginWebPage(),
-      ),
-    );
-    if (!context.mounted) return;
-    unawaited(
-      ref.read(accountsProvider.notifier).reload().catchError((Object e) {
-        debugPrint('[zr-login] accounts reload failed: $e');
-      }),
     );
   }
 
@@ -302,7 +246,7 @@ class ManagePage extends ConsumerWidget {
       return;
     }
     final devices = ref.read(deviceListProvider);
-    final dup = findDuplicateBySid(devices, device);
+    final dup = findDuplicateByRoom(devices, device);
     if (dup != null) {
       if (context.mounted) {
         final l10n = AppLocalizations.of(context)!;
@@ -500,9 +444,7 @@ class _PasteDialogState extends State<_PasteDialog> {
               return Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: ZrInterpreterBar(
-                  text: parsed.kind == DeviceKind.v2
-                      ? l10n.v2LoginHint
-                      : l10n.pasteValidFormat,
+                  text: l10n.pasteValidFormat,
                 ),
               );
             },
@@ -545,7 +487,7 @@ Future<void> _applyReplaceLink(
   RemoteDevice parsed,
 ) async {
   final l10n = AppLocalizations.of(context)!;
-  final dup = findDuplicateBySidExcept(
+  final dup = findDuplicateByRoomExcept(
     ref.read(deviceListProvider),
     parsed,
     target.id,
@@ -822,17 +764,10 @@ IconData _devicePlatformIcon(String displayName) {
 }
 
 class _EmptyHint extends StatelessWidget {
-  const _EmptyHint({
-    required this.onScan,
-    required this.onPaste,
-    required this.onLogin,
-    required this.onAccountVault,
-  });
+  const _EmptyHint({required this.onScan, required this.onPaste});
 
   final VoidCallback onScan;
   final VoidCallback onPaste;
-  final VoidCallback onLogin;
-  final VoidCallback onAccountVault;
 
   @override
   Widget build(BuildContext context) {
@@ -915,60 +850,14 @@ class _EmptyHint extends StatelessWidget {
         SizedBox(
           width: double.infinity,
           child: TactileButton(
-            key: const Key('empty-login-account'),
+            key: const Key('empty-scan-import'),
             variant: TactileVariant.primary,
-            label: l10n.loginEntryAccount,
-            icon: const Icon(Icons.login_rounded, size: 15),
-            onPressed: onLogin,
+            label: l10n.importScanLabel,
+            icon: const Icon(Icons.qr_code_scanner, size: 15),
+            onPressed: onScan,
           ),
         ),
         const SizedBox(height: 10),
-        BevelCard(
-          radius: 16,
-          margin: const EdgeInsets.only(bottom: 16),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          onTap: onAccountVault,
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: zt.accentSubtle,
-                  border: Border.all(color: zt.accentBorder, width: 0.8),
-                ),
-                child: Icon(
-                  Icons.account_circle_outlined,
-                  size: 16,
-                  color: zt.accent,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.acctVaultEntry,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: zt.textHi,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      l10n.devicesAddFromAccount,
-                      style: TextStyle(fontSize: 11, color: zt.textLo),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, size: 20, color: zt.textLo),
-            ],
-          ),
-        ),
         Container(
           decoration: BoxDecoration(
             color: zt.surface,
@@ -1044,7 +933,7 @@ class _TopologyFigure extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        node(Icons.desktop_windows, 'ZCode', accent: false),
+        node(Icons.desktop_windows, 'LCode', accent: false),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Column(
@@ -1143,14 +1032,9 @@ class _DeviceCard extends ConsumerWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final displayName = device.displayName(l10n);
-    final versionLabel = device.params['app_version'] ?? '';
     final platformIcon = _devicePlatformIcon(displayName);
     final live = status == SessionStatus.live;
     final unread = feed?.unread ?? 0;
-    final todayClaimed = ref
-            .watch(claimHistoryProvider)[device.id]
-            ?.todayCount(DateTime.now()) ??
-        0;
     final pinned =
         ref.read(deviceListProvider.notifier).isPinned(device);
 
@@ -1241,10 +1125,11 @@ class _DeviceCard extends ConsumerWidget {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        // 真实版本号（20261117-1230 R3）：读 app_version，
-                        // 无值则不显示（不再用静态「V2 账号」误导）。
-                        if (versionLabel.isNotEmpty)
-                          HwChip(text: 'v$versionLabel'),
+                        // LCode 房间号后缀 / 旧记录标记（不再显示 ZCode 版本号）。
+                        if (device.unsupported)
+                          HwChip(text: l10n.deviceUnsupportedBadge)
+                        else if (device.roomIdSuffix.isNotEmpty)
+                          HwChip(text: device.roomIdSuffix),
                         ZrStatusChip(
                           label: chipLabel,
                           color: chipColor,
@@ -1257,13 +1142,6 @@ class _DeviceCard extends ConsumerWidget {
                             icon: Icons.approval_rounded,
                             label: l10n.uxBadgePermPending,
                             color: zt.danger,
-                          ),
-                        if (todayClaimed > 0)
-                          _ZrBadgeChip(
-                            key: Key('device-badge-claim-${device.id}'),
-                            icon: Icons.card_giftcard_rounded,
-                            label: l10n.claimHistTodayCount(todayClaimed),
-                            color: zt.accent,
                           ),
                       ],
                     ),
@@ -2037,10 +1915,9 @@ class _SettingsGearState extends ConsumerState<_SettingsGear> {
 }
 
 class _AddDeviceCard extends StatelessWidget {
-  const _AddDeviceCard({required this.onTap, this.onLogin});
+  const _AddDeviceCard({required this.onTap});
 
   final VoidCallback onTap;
-  final VoidCallback? onLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -2120,34 +1997,7 @@ class _AddDeviceCard extends StatelessWidget {
                   ),
                 ),
               ),
-              // 与「接入新设备」区分的次级入口：已有账号先登录，不必先有设备。
-              if (onLogin != null) ...[
-                Divider(height: 1, indent: 16, endIndent: 16, color: zt.hairline),
-                InkWell(
-                  key: const Key('add-device-login'),
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(12),
-                  ),
-                  onTap: onLogin,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 11,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.login_rounded, size: 14, color: zt.textLo),
-                        const SizedBox(width: 6),
-                        Text(
-                          l10n.acctLoginEntryHint,
-                          style: TextStyle(fontSize: 12.5, color: zt.textLo),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+              // 与「接入新设备」区分的次级入口（因 LCode 迁移移除账号登录）。
             ],
           ),
         ),
@@ -2362,7 +2212,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage>
     if (replaceOf != null) {
       _navigating = true;
       final l10n = AppLocalizations.of(context)!;
-      final dup = findDuplicateBySidExcept(
+      final dup = findDuplicateByRoomExcept(
         ref.read(deviceListProvider),
         device,
         replaceOf.id,
@@ -2390,7 +2240,7 @@ class _ScannerPageState extends ConsumerState<ScannerPage>
       return;
     }
 
-    final dup = findDuplicateBySid(ref.read(deviceListProvider), device);
+    final dup = findDuplicateByRoom(ref.read(deviceListProvider), device);
     if (dup != null) {
       _navigating = true;
       if (!mounted) return;

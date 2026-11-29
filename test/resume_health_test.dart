@@ -254,5 +254,16 @@ void main() {
       w.clearGrace();
       expect(w.graceArmed, isFalse);
     });
+
+    test('写通道探测失败：页面仍可执行 JS 时不重载（交给网页自身重连）', () {
+      expect(
+        ResumeHealthPolicy.shouldReloadAfterWriteDead(pageAlive: true),
+        isFalse,
+      );
+      expect(
+        ResumeHealthPolicy.shouldReloadAfterWriteDead(pageAlive: false),
+        isTrue,
+      );
+    });
   });
 }

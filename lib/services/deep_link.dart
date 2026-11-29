@@ -6,9 +6,14 @@ import 'package:flutter/services.dart';
 /// 原生侧（MainActivity）把 VIEW intent 的 dataString 经
 /// MethodChannel('zremote/deeplink') 送上来：冷启动走 `initial` 拉取，
 /// 热启动（singleTop onNewIntent）走 `onLink` 推送。
-/// 白名单对齐官方壳 App 的 RemoteControlUrlPolicy：只接受
-/// `https://zcode.z.ai/remote*`（或其 zrsong://import?url= 包装，
-/// 兼容旧 zremote://import 包装）。
+///
+/// LCode 白名单（对齐官方托管域名与配对深链形态
+/// `https://<host>/p/<roomId>#c=<capability>`）：
+/// - `https://code.lemon.vin/p/...`（官方托管）；
+/// - 包装形态 `zrsong://import?url=<urlencoded 上述链接>`（新 scheme），
+///   兼容旧 `zremote://import`；包装内允许任意 https 自建 Worker 域名
+///   （域名无法在 manifest 静态通配，只能经包装/扫码/粘贴进入）。
+/// - 其余一律拒绝。
 class DeepLinkService {
   static const MethodChannel _channel = MethodChannel('zremote/deeplink');
   static final List<void Function(String)> _listeners = [];
@@ -42,26 +47,22 @@ class DeepLinkService {
   static void resetListenersForTest() => _listeners.clear();
 }
 
+/// 官方托管 Worker 域名（配对链接默认来源）。
+const String kOfficialWorkerHost = 'code.lemon.vin';
+
 /// 白名单提取：合法时返回可直接交给 [LinkBuilder.parse] 的 https 链接；
 /// 不合规返回 null。
-///
-/// 规则（官方壳 RemoteControlUrlPolicy.kt 对齐）：
-/// - `https://zcode.z.ai/remote` 或 `https://zcode.z.ai/remote/...`（v2/v4/legacy 均此形态）
-/// - 包装形态 `zrsong://import?url=<urlencoded 上述链接>`（新 scheme）
-/// - 兼容形态 `zremote://import?url=<urlencoded 上述链接>`（旧 scheme，仍接受）
-/// - 其余一律拒绝（host 白名单外的 https、http、file、remote 前缀撞名如 /remotefoo）
 String? extractRemoteLink(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return null;
   final uri = Uri.tryParse(trimmed);
   if (uri == null || uri.host.isEmpty) return null;
 
-  bool isRemotePath(Uri u) =>
-      u.path == '/remote' || u.path.startsWith('/remote/');
+  bool isPairingPath(Uri u) => u.path.startsWith('/p/');
 
   if (uri.scheme == 'https') {
-    if (uri.host != 'zcode.z.ai') return null;
-    if (!isRemotePath(uri)) return null;
+    if (uri.host != kOfficialWorkerHost) return null;
+    if (!isPairingPath(uri)) return null;
     return trimmed;
   }
   if ((uri.scheme == 'zrsong' || uri.scheme == 'zremote') &&
@@ -70,8 +71,8 @@ String? extractRemoteLink(String raw) {
     if (target == null) return null;
     final inner = Uri.tryParse(target);
     if (inner == null) return null;
-    if (inner.scheme != 'https' || inner.host != 'zcode.z.ai') return null;
-    if (!isRemotePath(inner)) return null;
+    if (inner.scheme != 'https' || inner.host.isEmpty) return null;
+    if (!isPairingPath(inner)) return null;
     return target;
   }
   return null;

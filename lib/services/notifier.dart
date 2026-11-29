@@ -5,11 +5,7 @@ import '../models/device.dart';
 import '../models/device_label.dart';
 import '../models/notification_prefs.dart';
 import 'event_observer.dart';
-import 'quota_alert.dart';
 import 'task_actions.dart';
-
-/// 领取结果通知类型（P2-7）：成功 / 需人工验证码。
-enum ClaimNotifyKind { success, captchaNeeded }
 
 /// 通知动作按钮（P1-4）：id 回传 onDidReceiveNotificationResponse.actionId。
 class NotificationActionSpec {
@@ -20,7 +16,7 @@ class NotificationActionSpec {
 }
 
 /// 通知类别（P3-1 gate 矩阵输入）：审批类在免打扰时段仍放行（高优）。
-enum ZrNotifyCategory { approval, fail, done, claimResult, captcha, quotaLow }
+enum ZrNotifyCategory { approval, fail, done }
 
 /// 每设备通知覆盖（RemoteDevice.params key `notifyOverride`，P3-1）。
 enum ZrNotifyOverride { on, off, inherit }
@@ -46,9 +42,6 @@ abstract final class NotificationGatePolicy {
         ZrNotifyCategory.approval => prefs.approval,
         ZrNotifyCategory.fail => prefs.fail,
         ZrNotifyCategory.done => prefs.complete,
-        ZrNotifyCategory.claimResult => prefs.claimResult,
-        ZrNotifyCategory.captcha => prefs.captchaManual,
-        ZrNotifyCategory.quotaLow => prefs.quotaLow,
       };
 
   /// 免打扰窗口判定（支持跨零点，如 23:00-08:00 由 start>end 表达）。
@@ -88,25 +81,15 @@ abstract final class NotificationGatePolicy {
       };
 }
 
-/// 通知 payload 解析（P4-7）：三种历史格式统一收敛到目标结构。
+/// 通知 payload 解析（P4-7）：历史格式统一收敛到目标结构。
 ///
-/// - `claim:<deviceId>`（L3 领取结果）；
 /// - `<deviceId>`（L1 起最简格式）；
 /// - `<deviceId>#<taskId>`（P4-7 带 taskId 定位具体会话）。
 class ZrNotificationTarget {
-  const ZrNotificationTarget({
-    required this.deviceId,
-    this.taskId,
-    this.claim = false,
-    this.quota = false,
-  });
+  const ZrNotificationTarget({required this.deviceId, this.taskId});
 
   final String deviceId;
   final String? taskId;
-  final bool claim;
-
-  /// 额度预警 payload（`quota:<deviceId>`）→ 点击开额度中心。
-  final bool quota;
 }
 
 abstract final class NotificationPayload {
@@ -115,13 +98,6 @@ abstract final class NotificationPayload {
 
   static ZrNotificationTarget? parse(String payload) {
     if (payload.isEmpty) return null;
-    if (payload.startsWith('claim:')) {
-      final id = payload.substring('claim:'.length);
-      if (id.isEmpty) return null;
-      return ZrNotificationTarget(deviceId: id, claim: true);
-    }
-    final quotaId = TaskActionsClient.parseQuotaPayload(payload);
-    if (quotaId != null) return ZrNotificationTarget(deviceId: quotaId, quota: true);
     final hash = payload.indexOf('#');
     if (hash <= 0) return ZrNotificationTarget(deviceId: payload);
     final id = payload.substring(0, hash);
@@ -160,10 +136,6 @@ class NotificationSpec {
 
   /// Android 通知 action 按钮（批准/拒绝等）；空列表不带按钮。
   final List<NotificationActionSpec> actions;
-
-  /// 通知文案百分比：≥10 取整，否则一位小数（与额度页展示一致）。
-  static String _fmtPercent(num v) =>
-      v >= 10 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 
   static int stableId(RemoteDevice device, ObservedEvent event) =>
       (device.id.hashCode ^
@@ -267,103 +239,6 @@ class NotificationSpec {
     return '${TaskActionsClient.permPayloadPrefix}'
         '${device.id}:$taskId';
   }
-
-  /// 领取结果通知（P2-7）：独立 zr_claim 渠道；payload 带 `claim:` 前缀，
-  /// NotificationTap 路由据此打开对应设备的领取页。
-  static NotificationSpec claimResult({
-    required RemoteDevice device,
-    required ClaimNotifyKind kind,
-    required String planName,
-    AppLocalizations? l10n,
-  }) {
-    final l = l10n ?? l10nZh;
-    final label = device.displayName(l);
-    switch (kind) {
-      case ClaimNotifyKind.success:
-        return NotificationSpec(
-          channelId: 'zr_claim',
-          channelName: l.claimAutoNotifChannel,
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
-          title: l.claimAutoNotifSuccessTitle(label),
-          body: l.claimAutoNotifSuccessBody(planName),
-          payload: 'claim:${device.id}',
-        );
-      case ClaimNotifyKind.captchaNeeded:
-        return NotificationSpec(
-          channelId: 'zr_claim',
-          channelName: l.claimAutoNotifChannel,
-          importance: Importance.high,
-          priority: Priority.high,
-          title: l.claimAutoNotifCaptchaTitle(label),
-          body: l.claimAutoNotifCaptchaBody,
-          payload: 'claim:${device.id}',
-        );
-    }
-  }
-
-  /// 额度预警通知（额度消耗预警）：独立 zr_quota 渠道；payload 带 `quota:`
-  /// 前缀，点击进额度中心，action「去领取」进领取页。
-  ///
-  /// critical 按 [claimAutoEnabled] 分支文案：自动领取已开则提示需人工，
-  /// 未开则引导去领取。耗尽只提示，不自动领取。
-  static NotificationSpec quotaLow({
-    required RemoteDevice device,
-    required QuotaAlertLevel level,
-    required QuotaAlertSnapshot snapshot,
-    required bool claimAutoEnabled,
-    AppLocalizations? l10n,
-  }) {
-    final l = l10n ?? l10nZh;
-    final label = device.displayName(l);
-    final critical = level == QuotaAlertLevel.critical;
-    final percent = _fmtPercent(snapshot.percentUsed);
-    final remaining = _fmtPercent(snapshot.remainingPercent);
-    final reset = snapshot.resetText ?? '';
-    return NotificationSpec(
-      channelId: 'zr_quota',
-      channelName: l.notifChannelQuota,
-      importance: critical ? Importance.high : Importance.defaultImportance,
-      priority: critical ? Priority.high : Priority.defaultPriority,
-      title: critical
-          ? l.quotaAlertCriticalTitle(label)
-          : l.quotaAlertWarnTitle(label, percent),
-      body: critical
-          ? (claimAutoEnabled
-                ? l.quotaAlertCriticalAutoBody
-                : l.quotaAlertCriticalBody(reset))
-          : l.quotaAlertWarnBody(snapshot.planName, remaining, reset),
-      payload: '${TaskActionsClient.quotaPayloadPrefix}${device.id}',
-      actions: [
-        NotificationActionSpec(
-          id: TaskActionsClient.actionClaim,
-          title: l.quotaAlertActionClaim,
-        ),
-      ],
-    );
-  }
-
-  /// 领取通知 id：同设备同 kind 按毫秒时间戳区分（多条成功各占一位）。
-  static int claimStableId(
-    RemoteDevice device,
-    ClaimNotifyKind kind,
-    DateTime at,
-  ) =>
-      (device.id.hashCode ^
-          kind.name.hashCode ^
-          at.millisecondsSinceEpoch.hashCode) &
-      0x7FFFFFFF;
-
-  /// 额度预警通知 id：同设备同档位按毫秒时间戳区分（多条提醒各占一位）。
-  static int quotaStableId(
-    RemoteDevice device,
-    QuotaAlertLevel level,
-    DateTime at,
-  ) =>
-      (device.id.hashCode ^
-          level.name.hashCode ^
-          at.millisecondsSinceEpoch.hashCode) &
-      0x7FFFFFFF;
 }
 
 abstract final class NotificationTap {
@@ -550,73 +425,6 @@ class NotifierService {
     try {
       if (!_permissionAsked) await ensurePermission();
       final id = NotificationSpec.stableId(device, event);
-      await _plugin.show(
-        id: id,
-        title: spec.title,
-        body: spec.body,
-        notificationDetails: notificationDetailsFor(
-          spec,
-          lockEnabled: _lockScreenRedact,
-        ),
-        payload: spec.payload,
-      );
-    } catch (_) {
-    }
-  }
-
-  Future<void> notifyClaim({
-    required RemoteDevice device,
-    required ClaimNotifyKind kind,
-    required String planName,
-    AppLocalizations? l10n,
-  }) async {
-    // P3-1 gate：成功→claimResult 开关；需人工→captchaManual 开关。
-    final category = kind == ClaimNotifyKind.success
-        ? ZrNotifyCategory.claimResult
-        : ZrNotifyCategory.captcha;
-    if (!_gateAllows(device, category)) return;
-    final spec = NotificationSpec.claimResult(
-      device: device,
-      kind: kind,
-      planName: planName,
-      l10n: l10n,
-    );
-    try {
-      if (!_permissionAsked) await ensurePermission();
-      final id = NotificationSpec.claimStableId(device, kind, DateTime.now());
-      await _plugin.show(
-        id: id,
-        title: spec.title,
-        body: spec.body,
-        notificationDetails: notificationDetailsFor(
-          spec,
-          lockEnabled: _lockScreenRedact,
-        ),
-        payload: spec.payload,
-      );
-    } catch (_) {
-    }
-  }
-
-  /// 额度消耗预警：gate 走 quotaLow 开关 × DND × 每设备覆盖。
-  Future<void> notifyQuotaLow({
-    required RemoteDevice device,
-    required QuotaAlertLevel level,
-    required QuotaAlertSnapshot snapshot,
-    required bool claimAutoEnabled,
-    AppLocalizations? l10n,
-  }) async {
-    if (!_gateAllows(device, ZrNotifyCategory.quotaLow)) return;
-    final spec = NotificationSpec.quotaLow(
-      device: device,
-      level: level,
-      snapshot: snapshot,
-      claimAutoEnabled: claimAutoEnabled,
-      l10n: l10n,
-    );
-    try {
-      if (!_permissionAsked) await ensurePermission();
-      final id = NotificationSpec.quotaStableId(device, level, DateTime.now());
       await _plugin.show(
         id: id,
         title: spec.title,

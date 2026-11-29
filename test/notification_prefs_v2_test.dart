@@ -8,7 +8,8 @@ import 'package:zremote/services/notifier.dart';
 RemoteDevice _device(String id, {Map<String, String> params = const {}}) =>
     RemoteDevice(
       id: id,
-      baseUrl: 'https://zcode.z.ai/remote/v4',
+      baseUrl: 'https://code.lemon.vin',
+      roomId: 'TestRoom123456',
       params: params,
       label: '',
       createdAt: DateTime(2026, 1, 1),
@@ -17,12 +18,12 @@ RemoteDevice _device(String id, {Map<String, String> params = const {}}) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('NotificationPrefs 扩展字段默认值（P3-1）', () {
-    test('claimResult 默认开，captchaManual/quotaLow 默认关，DND 默认关', () {
+  group('NotificationPrefs 默认值与 copyWith', () {
+    test('默认仅审批开，DND 默认关', () {
       const prefs = NotificationPrefs();
-      expect(prefs.claimResult, isTrue);
-      expect(prefs.captchaManual, isFalse);
-      expect(prefs.quotaLow, isFalse);
+      expect(prefs.approval, isTrue);
+      expect(prefs.complete, isFalse);
+      expect(prefs.fail, isFalse);
       expect(prefs.dndEnabled, isFalse);
       expect(prefs.dndStartMinutes, 0);
       expect(prefs.dndEndMinutes, 0);
@@ -31,15 +32,15 @@ void main() {
     test('copyWith 全字段往返', () {
       const base = NotificationPrefs();
       final next = base.copyWith(
-        claimResult: false,
-        captchaManual: true,
-        quotaLow: true,
+        approval: false,
+        complete: true,
+        fail: true,
         dndStartMinutes: 1380,
         dndEndMinutes: 480,
       );
-      expect(next.claimResult, isFalse);
-      expect(next.captchaManual, isTrue);
-      expect(next.quotaLow, isTrue);
+      expect(next.approval, isFalse);
+      expect(next.complete, isTrue);
+      expect(next.fail, isTrue);
       expect(next.dndEnabled, isTrue);
     });
   });
@@ -55,29 +56,23 @@ void main() {
       expect(loaded.approval, isFalse);
       expect(loaded.complete, isTrue);
       expect(loaded.fail, isFalse);
-      expect(loaded.claimResult, isTrue, reason: '未落盘回落默认开');
-      expect(loaded.captchaManual, isFalse);
 
       await store.setNotificationPrefs(
         loaded.copyWith(
-          claimResult: false,
-          captchaManual: true,
-          quotaLow: true,
+          fail: true,
           dndStartMinutes: 1320,
           dndEndMinutes: 420,
         ),
       );
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('zremote.notify.claimResult'), isFalse);
-      expect(prefs.getBool('zremote.notify.captchaManual'), isTrue);
-      expect(prefs.getBool('zremote.notify.quotaLow'), isTrue);
+      expect(prefs.getBool('zremote.notify.approval'), isFalse);
+      expect(prefs.getBool('zremote.notify.complete'), isTrue);
+      expect(prefs.getBool('zremote.notify.fail'), isTrue);
       expect(prefs.getInt('zremote.notify.dndStart'), 1320);
       expect(prefs.getInt('zremote.notify.dndEnd'), 420);
 
       final round = await store.notificationPrefs();
-      expect(round.claimResult, isFalse);
-      expect(round.captchaManual, isTrue);
-      expect(round.quotaLow, isTrue);
+      expect(round.fail, isTrue);
       expect(round.dndStartMinutes, 1320);
       expect(round.dndEndMinutes, 420);
       expect(round.dndEnabled, isTrue);
@@ -127,7 +122,6 @@ void main() {
     });
 
     test('DND 窗口内：approval 放行，其余全部拦截', () {
-      // 03:00（窗口内）
       for (final cat in ZrNotifyCategory.values) {
         final allowed = NotificationGatePolicy.allows(
           prefs: dnd,
@@ -144,13 +138,12 @@ void main() {
     });
 
     test('DND 窗口外：按类型开关', () {
-      // 12:00（窗口外）
-      const prefs = NotificationPrefs(claimResult: true, captchaManual: false);
+      const prefs = NotificationPrefs(complete: true, fail: false);
       expect(
         NotificationGatePolicy.allows(
           prefs: prefs,
           deviceParams: const {},
-          category: ZrNotifyCategory.claimResult,
+          category: ZrNotifyCategory.done,
           minuteOfDay: 12 * 60,
         ),
         isTrue,
@@ -159,7 +152,7 @@ void main() {
         NotificationGatePolicy.allows(
           prefs: prefs,
           deviceParams: const {},
-          category: ZrNotifyCategory.captcha,
+          category: ZrNotifyCategory.fail,
           minuteOfDay: 12 * 60,
         ),
         isFalse,
@@ -207,20 +200,18 @@ void main() {
       final device = _device('d1', params: const {'notifyOverride': 'on'});
       const allOff = NotificationPrefs(
         approval: false,
-        claimResult: false,
-        captchaManual: false,
+        complete: false,
+        fail: false,
       );
-      // DND 关 + 全局开关关 → on 设备照发（豁免类型开关）
       expect(
         NotificationGatePolicy.allows(
           prefs: allOff,
           deviceParams: device.params,
-          category: ZrNotifyCategory.claimResult,
+          category: ZrNotifyCategory.done,
           minuteOfDay: 12 * 60,
         ),
         isTrue,
       );
-      // DND 开 → on 设备的普通类别仍被免打扰拦截（仅审批放行）
       const dnd = NotificationPrefs(
         dndStartMinutes: 0,
         dndEndMinutes: 24 * 60 - 1,
@@ -229,7 +220,7 @@ void main() {
         NotificationGatePolicy.allows(
           prefs: dnd,
           deviceParams: device.params,
-          category: ZrNotifyCategory.claimResult,
+          category: ZrNotifyCategory.done,
           minuteOfDay: 600,
         ),
         isFalse,
@@ -250,7 +241,7 @@ void main() {
       expect(
         NotificationGatePolicy.allows(
           prefs: prefs,
-          deviceParams: const {'sid': 's'},
+          deviceParams: const {'roomId': 'TestRoom123456'},
           category: ZrNotifyCategory.done,
           minuteOfDay: 0,
         ),
@@ -277,15 +268,13 @@ void main() {
       final t = NotificationPayload.parse('d1#t9')!;
       expect(t.deviceId, 'd1');
       expect(t.taskId, 't9');
-      expect(t.claim, isFalse);
     });
 
-    test('claim 前缀（L3 格式）与空值', () {
+    test('claim 前缀已移除：整串作为设备 id', () {
       final t = NotificationPayload.parse('claim:abc')!;
-      expect(t.claim, isTrue);
-      expect(t.deviceId, 'abc');
+      expect(t.deviceId, 'claim:abc');
       expect(NotificationPayload.parse(''), isNull);
-      expect(NotificationPayload.parse('claim:'), isNull);
+      expect(NotificationPayload.parse('claim:'), isNotNull);
     });
 
     test('退化形态：# 开头/# 结尾按设备 id 处理', () {

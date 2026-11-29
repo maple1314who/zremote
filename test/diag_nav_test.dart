@@ -42,7 +42,7 @@ const keepaliveChannel = MethodChannel('zremote/keepalive');
 RemoteDevice _device(String id) => RemoteDevice(
       id: id,
       baseUrl: 'https://zcode.z.ai/remote/v4',
-      params: {'sid': 's-$id', 'hash': 'h'},
+      roomId: 'TestRoom123456',
       label: '',
       createdAt: DateTime(2026, 1, 1),
     );

@@ -2,55 +2,60 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zremote/services/deep_link.dart';
 
 void main() {
-  group('extractRemoteLink 白名单（P4-1）', () {
-    const v4 =
-        'https://zcode.z.ai/remote/v4?sid=d_C86Q4CvTZue7qr2utCSsvY&mid=5ef32d01&name=HQZC-01&app_version=3.18.2';
-    const legacy =
-        'https://zcode.z.ai/remote?sid=abcdef123456&hash=h&t=1731600000000';
+  group('extractRemoteLink 白名单（LCode 配对链接）', () {
+    const pairing =
+        'https://code.lemon.vin/p/RoomAbCd123456#c=CapAbCd1234567890';
+    const reconnect = 'https://code.lemon.vin/p/RoomAbCd123456';
+    const selfHosted =
+        'https://worker.example.com:8443/p/RoomAbCd123456#c=CapAbCd1234567890';
 
-    test('合法 v4 / legacy 直链放行', () {
-      expect(extractRemoteLink(v4), v4);
-      expect(extractRemoteLink(legacy), legacy);
-      expect(extractRemoteLink('  $v4  '), v4); // 去空白
-      expect(extractRemoteLink('https://zcode.z.ai/remote'), isNotNull);
-      expect(extractRemoteLink('https://zcode.z.ai/remote/'), isNotNull);
+    test('官方托管域名 /p/ 直链放行', () {
+      expect(extractRemoteLink(pairing), pairing);
+      expect(extractRemoteLink(reconnect), reconnect);
+      expect(extractRemoteLink('  $pairing  '), pairing); // 去空白
     });
 
-    test('zrsong://import 包装形态解包（新 scheme）', () {
+    test('包装形态解包：zrsong://import 与 zremote://import 均可', () {
+      for (final scheme in ['zrsong', 'zremote']) {
+        final wrapped = Uri.parse('$scheme://import')
+            .replace(queryParameters: {'url': pairing})
+            .toString();
+        expect(extractRemoteLink(wrapped), pairing);
+      }
+    });
+
+    test('包装形态允许自建 Worker 域名（/p/ 路径）', () {
       final wrapped = Uri.parse('zrsong://import')
-          .replace(queryParameters: {'url': v4}).toString();
-      expect(extractRemoteLink(wrapped), v4);
+          .replace(queryParameters: {'url': selfHosted})
+          .toString();
+      expect(extractRemoteLink(wrapped), selfHosted);
     });
 
-    test('zremote://import 包装形态解包（兼容旧 scheme）', () {
-      final wrapped = Uri.parse('zremote://import')
-          .replace(queryParameters: {'url': v4}).toString();
-      expect(extractRemoteLink(wrapped), v4);
-    });
-
-    test('host 白名单外拒绝', () {
+    test('host 白名单外拒绝（大小写规范化不改变判定）', () {
       expect(
         extractRemoteLink(
-          'https://evil.example.com/remote/v4?sid=x&app_version=3.18.2',
+          'https://evil.example.com/p/RoomAbCd123456#c=CapAbCd1234567890',
         ),
         isNull,
       );
-      // Dart Uri 按 RFC3986 把 host 小写规范化，大小写不是绕过手段（与浏览器同语义）。
       expect(
         extractRemoteLink(
-          'https://ZCODE.Z.AI/remote/v4?sid=x&app_version=3.18.2',
+          'https://CODE.LEMON.VIN/p/RoomAbCd123456#c=CapAbCd1234567890',
         ),
-        isNotNull,
+        pairing.replaceFirst('code.lemon.vin', 'CODE.LEMON.VIN'),
       );
     });
 
-    test('path 前缀撞名拒绝（/remotefoo 不属于 /remote 前缀语义）', () {
+    test('非 /p/ 路径一律拒绝', () {
+      expect(extractRemoteLink('https://code.lemon.vin/'), isNull);
+      expect(extractRemoteLink('https://code.lemon.vin/remote/v4?sid=x'),
+          isNull);
+      expect(extractRemoteLink('https://code.lemon.vin/pfoo/RoomAbCd123456'),
+          isNull);
       expect(
-        extractRemoteLink('https://zcode.z.ai/remotefoo?sid=x'),
-        isNull,
-      );
-      expect(
-        extractRemoteLink('https://zcode.z.ai/remotev4?sid=x'),
+        extractRemoteLink(
+          'https://zcode.z.ai/remote/v4?sid=d_C86Q4CvTZue7qr2utCSsvY',
+        ),
         isNull,
       );
     });
@@ -58,25 +63,23 @@ void main() {
     test('scheme 与空值拒绝', () {
       expect(extractRemoteLink(''), isNull);
       expect(extractRemoteLink('   '), isNull);
-      expect(
-        extractRemoteLink('http://zcode.z.ai/remote/v4?sid=x'),
-        isNull,
-      );
+      expect(extractRemoteLink('http://code.lemon.vin/p/RoomAbCd123456'),
+          isNull);
       expect(extractRemoteLink('zremote://import'), isNull); // 无 url 参数
       expect(extractRemoteLink('zrsong://import'), isNull); // 无 url 参数
       expect(
-        extractRemoteLink('zremote://other?url=https%3A%2F%2Fzcode.z.ai%2Fremote%2Fv4%3Fsid%3Dx'),
+        extractRemoteLink(
+          Uri.parse('zremote://other').replace(queryParameters: {
+            'url': pairing,
+          }).toString(),
+        ),
         isNull,
       );
-      expect(
-        extractRemoteLink('zrsong://other?url=https%3A%2F%2Fzcode.z.ai%2Fremote%2Fv4%3Fsid%3Dx'),
-        isNull,
-      );
-      // 包装内的外域目标拒。
+      // 包装内目标非 /p/ 路径拒。
       expect(
         extractRemoteLink(
           Uri.parse('zremote://import').replace(queryParameters: {
-            'url': 'https://evil.example.com/remote/v4?sid=x',
+            'url': 'https://code.lemon.vin/remote/v4?sid=x',
           }).toString(),
         ),
         isNull,

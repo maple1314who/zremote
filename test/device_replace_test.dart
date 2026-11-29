@@ -17,27 +17,20 @@ class _StubDevices extends DeviceListNotifier {
 
 RemoteDevice _device(String id, {String label = 'lab'}) => RemoteDevice(
   id: id,
-  baseUrl: 'https://old.example/remote/v4',
-  params: const {'sid': 'old-sid', 'hash': 'old-hash'},
+  baseUrl: 'https://old.example',
+  roomId: 'OldRoom123456',
+  capability: 'OldCap1234567890',
   label: label,
   createdAt: DateTime(2026, 1, 1),
 );
 
 RemoteDevice _parsed({String? label}) => RemoteDevice(
   id: 'fresh-uuid-from-parser',
-  baseUrl: 'https://new.example/remote/v5',
-  params: {'sid': 'new-sid', 'hash': 'new-hash', 'name': ?label},
+  baseUrl: 'https://new.example',
+  roomId: 'NewRoom123456',
+  capability: 'NewCap1234567890',
   label: label ?? '',
   createdAt: DateTime(2030, 5, 5),
-);
-
-RemoteDevice _v2Parsed() => RemoteDevice(
-  id: 'fresh-uuid-from-parser',
-  baseUrl: 'https://new.example/remote/v4',
-  params: const {'sid': 'd_testnew', 'app_version': '3.16.1'},
-  label: '',
-  createdAt: DateTime(2030, 5, 5),
-  kind: DeviceKind.v2,
 );
 
 ProviderContainer _container(List<RemoteDevice> devices) =>
@@ -79,7 +72,8 @@ void main() {
   });
 
   group('DeviceListNotifier.replaceLink', () {
-    test('换 baseUrl/params，保 id/createdAt/非空 label，位置不变，落盘', () async {
+    test('换房间/源站/capability，保 id/createdAt/非空 label，位置不变，落盘',
+        () async {
       final a = _device('a', label: '我家');
       final b = _device('b', label: '公司');
       for (final d in [a, b]) {
@@ -93,15 +87,15 @@ void main() {
       final state = c.read(deviceListProvider);
       expect(state.length, 2);
       expect(state[0].id, 'a');
-      expect(state[0].sid, 'new-sid');
-      expect(state[0].baseUrl, 'https://new.example/remote/v5');
+      expect(state[0].roomId, 'NewRoom123456');
+      expect(state[0].capability, 'NewCap1234567890');
+      expect(state[0].baseUrl, 'https://new.example');
       expect(state[0].label, '我家');
       expect(state[0].createdAt, DateTime(2026, 1, 1));
-      expect(state[0].kind, DeviceKind.legacy);
       expect(state[1].id, 'b');
 
       final stored = await DeviceStore.instance.loadAll();
-      expect(stored.firstWhere((d) => d.id == 'a').sid, 'new-sid');
+      expect(stored.firstWhere((d) => d.id == 'a').roomId, 'NewRoom123456');
     });
 
     test('原条目未命名（label 空）→ 采纳新链接的 name 参数', () async {
@@ -121,19 +115,27 @@ void main() {
 
       await c.read(deviceListProvider.notifier).replaceLink('gone', _parsed());
 
-      expect(c.read(deviceListProvider).first.sid, 'old-sid');
+      expect(c.read(deviceListProvider).first.roomId, 'OldRoom123456');
     });
 
-    test('legacy 条目换成 V2 链接：kind 跟随新链接', () async {
+    test('重连链接（capability 空）替换后也保留空值', () async {
       final c = _container([_device('a')]);
       addTearDown(c.dispose);
 
-      await c.read(deviceListProvider.notifier).replaceLink('a', _v2Parsed());
+      await c.read(deviceListProvider.notifier).replaceLink(
+        'a',
+        RemoteDevice(
+          id: 'fresh',
+          baseUrl: 'https://new.example',
+          roomId: 'ReconnectRoom12',
+          label: '',
+          createdAt: DateTime(2030, 5, 5),
+        ),
+      );
 
       final updated = c.read(deviceListProvider).single;
-      expect(updated.kind, DeviceKind.v2);
-      expect(updated.sid, 'd_testnew');
-      expect(updated.params.containsKey('hash'), isFalse);
+      expect(updated.roomId, 'ReconnectRoom12');
+      expect(updated.capability, '');
       expect(updated.id, 'a');
       expect(updated.createdAt, DateTime(2026, 1, 1));
     });

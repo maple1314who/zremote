@@ -10,19 +10,20 @@ const String _kProfilePrefix = 'zr_';
 
 final RegExp _kInvalidProfileChars = RegExp(r'[^A-Za-z0-9_-]');
 
+/// 每设备独立 WebView profile 名（Android MULTI_PROFILE）。
+/// 旧 ZCode 记录（[RemoteDevice.unsupported]）不加载页面，也不需要 profile。
 String? webProfileNameFor(RemoteDevice device) {
-  if (device.kind != DeviceKind.v2) return null;
+  if (device.unsupported) return null;
   final sanitized =
       device.id.replaceAll(_kInvalidProfileChars, '_');
   if (sanitized.isEmpty) return null;
   return '$_kProfilePrefix$sanitized';
 }
 
-bool shouldShowIsolationFallback({
-  required DeviceKind kind,
-  required bool multiProfileSupported,
-}) =>
-    kind == DeviceKind.v2 && !multiProfileSupported;
+/// 隔离降级横幅：本机不支持 MULTI_PROFILE 时为真（iOS 由 provider 返回
+/// true 抑制，见下）。
+bool shouldShowIsolationFallback({required bool multiProfileSupported}) =>
+    !multiProfileSupported;
 
 final multiProfileSupportedProvider = FutureProvider<bool>((ref) async {
   // P5-2 iOS 分支：返回 true 的真实语义是「会话页隔离降级横幅抑制」，

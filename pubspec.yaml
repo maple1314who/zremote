@@ -1,5 +1,5 @@
 name: zremote
-description: "ZRemote — ZCode 桌面端远程控制伴侣 App：扫码导入，多设备并行会话，生物识别门禁。"
+description: "ZRemote — LCode 桌面端远程控制伴侣 App：扫码/粘贴链接导入，多设备并行会话，生物识别门禁。"
 publish_to: 'none'
 
 version: 2.3.0+19

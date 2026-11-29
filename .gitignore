@@ -33,6 +33,9 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# LCode 代理本地状态（会话计划、执行日志等）
+.lcode/
+
 # Symbolication related
 app.*.symbols
 

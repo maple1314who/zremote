@@ -69,7 +69,7 @@
   "@emptyTitle": {
     "description": "Empty state heading"
   },
-  "emptyBody": "在电脑端 ZCode 打开「移动端远程控制」，扫码或粘贴链接接入。一次导入，长期有效。",
+  "emptyBody": "在电脑端 LCode 打开「移动端远程控制」，扫码或粘贴链接接入。一次导入，长期有效。",
   "@emptyBody": {
     "description": "Empty state explanation"
   },
@@ -1628,13 +1628,21 @@
   "@pasteValidFormat": {
     "description": "Paste dialog live validation chip"
   },
-  "pasteFieldHint": "https://zcode.z.ai/remote/v4?sid=...&hash=...（旧版）或 ?app_version=3.16.1&sid=...（V2）",
+  "pasteFieldHint": "https://code.lemon.vin/p/<roomId>#c=<capability>",
   "@pasteFieldHint": {
-    "description": "Paste dialog input hint showing legacy and V2 link shapes"
+    "description": "Paste dialog input hint showing the LCode pairing link shape"
   },
   "v2LoginHint": "V2 链接已识别；进入后需在页面内登录账号",
   "@v2LoginHint": {
     "description": "Paste dialog validation chip for V2 links"
+  },
+  "deviceUnsupportedBadge": "已不支持",
+  "@deviceUnsupportedBadge": {
+    "description": "Device card badge for legacy ZCode devices that can no longer connect"
+  },
+  "deviceUnsupportedHint": "旧版 ZCode 设备已不支持，请删除后重新扫码导入 LCode 链接。",
+  "@deviceUnsupportedHint": {
+    "description": "Hint shown when opening a legacy ZCode device record"
   },
   "authPopupTitle": "账号登录",
   "@authPopupTitle": {
@@ -2249,7 +2257,7 @@
   "@modelQuotaToolCalls": {
     "description": "Model settings plan panel"
   },
-  "modelQuotaMcp": "ZCode MCP",
+  "modelQuotaMcp": "LCode MCP",
   "@modelQuotaMcp": {
     "description": "Model settings plan panel"
   },
@@ -2342,7 +2350,7 @@
   "@modelDraftSmartConfig": {
     "description": "Follow-recommended-config switch label"
   },
-  "modelDraftSmartConfigHelp": "根据模型 ID、Base URL 和 API 格式，为您智能匹配推荐配置。ZCode 会持续更新推荐配置，并自动同步给您。\n如果手动修改某项配置，该项将转为手动管理，不再跟随推荐更新；其他配置仍由智能配置管理。",
+  "modelDraftSmartConfigHelp": "根据模型 ID、Base URL 和 API 格式，为您智能匹配推荐配置。LCode 会持续更新推荐配置，并自动同步给您。\n如果手动修改某项配置，该项将转为手动管理，不再跟随推荐更新；其他配置仍由智能配置管理。",
   "@modelDraftSmartConfigHelp": {
     "description": "Help text under the smart-config switch"
   },
@@ -2354,7 +2362,7 @@
   "@modelDraftContextWindow": {
     "description": "Context window field label"
   },
-  "modelDraftContextWindowHelp": "模型一次可处理的上下文容量，单位为 Token。ZCode 会据此管理上下文。\n请勿超过模型的实际上限。",
+  "modelDraftContextWindowHelp": "模型一次可处理的上下文容量，单位为 Token。LCode 会据此管理上下文。\n请勿超过模型的实际上限。",
   "@modelDraftContextWindowHelp": {
     "description": "Help text under the context window field"
   },

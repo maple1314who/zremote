@@ -12,7 +12,7 @@ import 'package:zremote/services/notifier.dart';
 RemoteDevice _device(String label) => RemoteDevice(
   id: 'dev-1',
   baseUrl: 'https://zcode.z.ai/remote/v4',
-  params: const {'sid': 's', 'hash': 'h'},
+  roomId: 'TestRoom123456',
   label: label,
   createdAt: DateTime(2026, 8, 30),
 );
@@ -315,7 +315,7 @@ void main() {
       RemoteDevice dev(String id) => RemoteDevice(
         id: id,
         baseUrl: 'https://zcode.z.ai/remote/v4',
-        params: const {'sid': 's', 'hash': 'h'},
+        roomId: 'TestRoom123456',
         label: 'x',
         createdAt: DateTime(2026, 8, 30),
       );

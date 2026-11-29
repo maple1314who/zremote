@@ -8,27 +8,27 @@ import 'package:zremote/services/webview_profile.dart';
 
 RemoteDevice _device(
   String id, {
-  DeviceKind kind = DeviceKind.v2,
+  bool unsupported = false,
 }) =>
     RemoteDevice(
       id: id,
-      baseUrl: 'https://zcode.z.ai/remote/v4',
-      params: const {},
-      label: 'TEST-DESKTOP',
+      baseUrl: 'https://code.lemon.vin',
+      roomId: 'TestRoom123456',
+      label: 'TEST-ROOM',
       createdAt: DateTime(2026, 10, 31),
-      kind: kind,
+      unsupported: unsupported,
     );
 
 void main() {
   group('webProfileNameFor', () {
-    test('V2 卡返回 zr_ 前缀 profile 名', () {
+    test('LCode 设备返回 zr_ 前缀 profile 名', () {
       final name = webProfileNameFor(
           _device('00000000-0000-4000-8000-000000000000'));
       expect(name, 'zr_00000000-0000-4000-8000-000000000000');
     });
 
-    test('legacy 卡返回 null（不传键，行为零变化）', () {
-      expect(webProfileNameFor(_device('any-id', kind: DeviceKind.legacy)),
+    test('旧 ZCode 记录（unsupported）返回 null（不加载页面）', () {
+      expect(webProfileNameFor(_device('any-id', unsupported: true)),
           isNull);
     });
 
@@ -49,26 +49,16 @@ void main() {
   });
 
   group('shouldShowIsolationFallback', () {
-    test('V2 卡且不支持：显示横幅', () {
+    test('不支持 MULTI_PROFILE：显示横幅', () {
       expect(
-        shouldShowIsolationFallback(
-            kind: DeviceKind.v2, multiProfileSupported: false),
+        shouldShowIsolationFallback(multiProfileSupported: false),
         isTrue,
       );
     });
 
-    test('V2 卡且支持：不显示', () {
+    test('支持 MULTI_PROFILE：不显示', () {
       expect(
-        shouldShowIsolationFallback(
-            kind: DeviceKind.v2, multiProfileSupported: true),
-        isFalse,
-      );
-    });
-
-    test('legacy 卡恒不显示', () {
-      expect(
-        shouldShowIsolationFallback(
-            kind: DeviceKind.legacy, multiProfileSupported: false),
+        shouldShowIsolationFallback(multiProfileSupported: true),
         isFalse,
       );
     });
@@ -122,10 +112,7 @@ void main() {
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       // 会话页横幅判定用 provider 值：iOS → true → 不显示。
       expect(
-        shouldShowIsolationFallback(
-          kind: DeviceKind.v2,
-          multiProfileSupported: true,
-        ),
+        shouldShowIsolationFallback(multiProfileSupported: true),
         isFalse,
       );
     });

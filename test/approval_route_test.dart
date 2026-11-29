@@ -141,7 +141,7 @@ void main() {
         script: const [
           [],
         ],
-        errors: {0: 'no-services'},
+        errors: {0: 'no-services', 1: 'no-services'},
       );
       final client = TaskActionsClient(bridge.bridge);
       final route = approvalRouteFor(
@@ -151,7 +151,7 @@ void main() {
         pending: _permPending,
       );
       expect(await executeApprovalRoute(route, client), isFalse);
-      expect(bridge.commands, hasLength(1));
+      expect(bridge.commands, hasLength(2));
     });
 
     test('Jump 路线不发包恒 false', () async {

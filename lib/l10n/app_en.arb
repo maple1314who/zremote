@@ -14,7 +14,7 @@
   "manyDevicesTitle": "Quite a few devices",
   "manyDevicesBody": "More live WebView sessions means more memory. With 6+ devices, low-RAM phones may kill the app in the background. Continue?",
   "emptyTitle": "No devices yet",
-  "emptyBody": "Open \"Mobile Remote Control\" in ZCode on your computer, then connect by scanning the QR code or pasting the link. Import once, stays valid.",
+  "emptyBody": "Open \"Mobile Remote Control\" in LCode on your computer, then connect by scanning the QR code or pasting the link. Import once, stays valid.",
   "unnamedDevice": "Unnamed device",
   "deviceAddedOn": "Added {date}",
   "deviceV2Badge": "V2 account",
@@ -900,13 +900,21 @@
   "@pasteValidFormat": {
     "description": "Paste dialog live validation chip"
   },
-  "pasteFieldHint": "https://zcode.z.ai/remote/v4?sid=...&hash=... (legacy) or ?app_version=3.16.1&sid=... (V2)",
+  "pasteFieldHint": "https://code.lemon.vin/p/<roomId>#c=<capability>",
   "@pasteFieldHint": {
-    "description": "Paste dialog input hint showing legacy and V2 link shapes"
+    "description": "Paste dialog input hint showing the LCode pairing link shape"
   },
   "v2LoginHint": "V2 link recognized; sign in on the page after opening",
   "@v2LoginHint": {
     "description": "Paste dialog validation chip for V2 links"
+  },
+  "deviceUnsupportedBadge": "Unsupported",
+  "@deviceUnsupportedBadge": {
+    "description": "Device card badge for legacy ZCode devices that can no longer connect"
+  },
+  "deviceUnsupportedHint": "Legacy ZCode devices are no longer supported. Delete it and import an LCode link.",
+  "@deviceUnsupportedHint": {
+    "description": "Hint shown when opening a legacy ZCode device record"
   },
   "authPopupTitle": "Sign in",
   "@authPopupTitle": {
@@ -1243,7 +1251,7 @@
   "@usageEmptyTitle": {
     "description": null
   },
-  "usageEmptyDesc": "Stats will appear once you start using ZCode",
+  "usageEmptyDesc": "Stats will appear once you start using it",
   "@usageEmptyDesc": {
     "description": null
   },
@@ -1498,7 +1506,7 @@
   "@modelQuotaToolCalls": {
     "description": "Model settings plan panel"
   },
-  "modelQuotaMcp": "ZCode MCP",
+  "modelQuotaMcp": "LCode MCP",
   "@modelQuotaMcp": {
     "description": "Model settings plan panel"
   },
@@ -1591,7 +1599,7 @@
   "@modelDraftSmartConfig": {
     "description": "Follow-recommended-config switch label"
   },
-  "modelDraftSmartConfigHelp": "Matches recommended configuration using the model ID, Base URL, and API format. ZCode continually updates recommendations and automatically syncs them to you.\nWhen you manually change a setting, that setting becomes manually managed and stops following recommendation updates; other settings remain managed by smart configuration.",
+  "modelDraftSmartConfigHelp": "Matches recommended configuration using the model ID, Base URL, and API format. LCode continually updates recommendations and automatically syncs them to you.\nWhen you manually change a setting, that setting becomes manually managed and stops following recommendation updates; other settings remain managed by smart configuration.",
   "@modelDraftSmartConfigHelp": {
     "description": "Help text under the smart-config switch"
   },
@@ -1603,7 +1611,7 @@
   "@modelDraftContextWindow": {
     "description": "Context window field label"
   },
-  "modelDraftContextWindowHelp": "The context capacity the model can process at once, in tokens. ZCode uses this to manage context.\nDo not exceed the model's actual limit.",
+  "modelDraftContextWindowHelp": "The context capacity the model can process at once, in tokens. LCode uses this to manage context.\nDo not exceed the model's actual limit.",
   "@modelDraftContextWindowHelp": {
     "description": "Help text under the context window field"
   },

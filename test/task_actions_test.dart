@@ -64,15 +64,17 @@ void main() {
       expect(req.params, {'taskId': 't3', 'workspacePath': '/w'});
     });
 
-    test('no-services 降级：受理失败不换别名，命令数仍 1', () async {
+    test('no-services 降级：主名与别名都 no-services 才失败（两条命令）', () async {
       final bridge = ScriptedBridge(script: const [
         [],
-      ], errors: {0: 'no-services'});
+      ], errors: {0: 'no-services', 1: 'no-services'});
       final client = TaskActionsClient(bridge.bridge);
       final ok = await client.stopGeneration(taskId: 't4');
       expect(ok, isFalse);
-      expect(bridge.commands, hasLength(1));
-      expect(bridge.commands.single['s'], 'zcodeTaskService');
+      expect(
+        bridge.commands.map((c) => c['s']).toList(),
+        ['lcodeTaskService', 'zcodeTaskService'],
+      );
     });
   });
 

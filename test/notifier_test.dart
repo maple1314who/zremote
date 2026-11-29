@@ -8,7 +8,7 @@ import 'package:zremote/services/task_actions.dart';
 RemoteDevice _device(String id) => RemoteDevice(
       id: id,
       baseUrl: 'https://zcode.z.ai/remote/v4',
-      params: {'sid': 's', 'hash': 'h'},
+      roomId: 'TestRoom123456',
       label: '',
       createdAt: DateTime(2026, 1, 1),
     );
@@ -162,16 +162,5 @@ void main() {
       expect(details.iOS!.interruptionLevel, isNull);
     });
 
-    test('claim 通知同样走双平台细节（zr_claim 渠道 Android 语义保持）', () {
-      final spec = NotificationSpec.claimResult(
-        device: _device('dev-2'),
-        kind: ClaimNotifyKind.success,
-        planName: 'GLM Coding Max',
-      );
-      final details = notificationDetailsFor(spec, lockEnabled: false);
-      expect(details.android!.channelId, 'zr_claim');
-      expect(details.android!.actions ?? const [], isEmpty);
-      expect(details.iOS, isA<DarwinNotificationDetails>());
-    });
   });
 }

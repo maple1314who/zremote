@@ -9,7 +9,7 @@ import 'scripted_bridge.dart';
 RemoteDevice _device() => RemoteDevice(
       id: 'd1',
       baseUrl: 'https://relay.example.com',
-      params: const {'sid': 'd_test0001', 'app_version': '3.16.1'},
+      roomId: 'TestRoom123456',
       label: '测试机',
       createdAt: DateTime(2026, 10, 19),
     );

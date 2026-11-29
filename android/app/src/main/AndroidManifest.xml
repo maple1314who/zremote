@@ -30,12 +30,14 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- P4-1 深链导入：App Links（不申请 autoVerify，系统按用户选择打开） -->
+            <!-- P4-1 深链导入：App Links（不申请 autoVerify，系统按用户选择打开）。
+                 LCode 配对深链形态 https://code.lemon.vin/p/<roomId>#c=<capability>；
+                 自建 Worker 域名无法静态声明，走扫码/粘贴/包装 scheme。 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="zcode.z.ai" android:pathPrefix="/remote"/>
+                <data android:scheme="https" android:host="code.lemon.vin" android:pathPrefix="/p/"/>
             </intent-filter>
             <!-- P4-1 自定义 scheme 兜底：zrsong://import?url=<encoded link> -->
             <intent-filter>

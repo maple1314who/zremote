@@ -82,7 +82,7 @@ class _FakeDispatch implements RpcDispatch {
 ) {
   final svcToChannel = {
     'offPeakTaskService': 'off-peak-task',
-    'zcodeAgentService': 'zcode-agent',
+    'lcodeAgentService': 'zcode-agent',
     'usageStatsService': 'usage-stats',
     'codingPlanSubscriptionService': 'coding-plan-subscription',
     '__zrCaptcha': 'zr-captcha',
@@ -90,7 +90,7 @@ class _FakeDispatch implements RpcDispatch {
     'modelSelectionService': 'model-selection',
     'settingService': 'setting',
     // V2 L2 后半追加频道（P1-4/P1-7/P1-8），全部单候选。
-    'zcodeTaskService': 'zcode-task',
+    'lcodeTaskService': 'zcode-task',
     'gitService': 'git',
     'skillsService': 'skills',
     'commandsService': 'commands',

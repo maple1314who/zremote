@@ -3,7 +3,7 @@ import UIKit
 import UserNotifications
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -12,11 +12,18 @@ import UserNotifications
     // 前台展示与点击/动作回调依赖 UNUserNotificationCenter delegate；插件经
     // addApplicationDelegate 注册生命周期回调，但 center.delegate 须由宿主
     // 显式指派（FlutterAppDelegate 已实现 UNUserNotificationCenterDelegate，
-    // 交回 self 即可）。插件本体仍由 GeneratedPluginRegistrant 自动注册，
-    // 此处不重复注册；Info.plist 无需追加注册段（v22 README 无此要求）。
-    // 未验证：本机无 macOS，随版本真机回归（验收清单 S3 条款）。
+    // 交回 self 即可）。
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
-    GeneratedPluginRegistrant.register(with: self)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
+
+  // iOS 26/27 SDK 起必须采用 UIScene 生命周期（否则启动即被 UIKit 拒绝）。
+  // 场景模式下引擎隐式创建，插件注册随之从 didFinishLaunching 移到这里，
+  // 与 Flutter 3.35+ 官方迁移口径一致。
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  }
+}
+
+class SceneDelegate: FlutterSceneDelegate {
 }

@@ -9,15 +9,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/device.dart';
-import '../services/account_vault.dart';
 import '../services/approval_extractor.dart';
-import '../services/auth_popup_policy.dart';
 import '../services/background_heartbeat.dart';
 import '../services/event_observer.dart';
 import '../services/git_overview.dart';
 import '../services/link_builder.dart';
 import '../services/notifier.dart';
 import '../services/notified_event_store.dart';
+import '../services/platform_caps.dart';
 import '../services/rpc_bridge.dart';
 import '../services/rpc_codec.dart';
 import '../services/rpc_dispatch.dart';
@@ -27,15 +26,10 @@ import '../services/session_jump.dart';
 import '../services/task_actions.dart';
 import '../services/web_theme.dart';
 import '../services/webview_profile.dart';
-import '../services/zai_auth_client.dart';
 import '../state/active_session.dart';
-import '../state/accounts.dart';
 import '../state/app_lifecycle.dart';
 import '../state/approval_center.dart';
 import '../state/automation.dart';
-import '../state/claim_config.dart';
-import '../state/claim_entry.dart';
-import '../state/claim_scheduler_hub.dart';
 import '../state/event_feed.dart';
 import '../state/keepalive.dart';
 import '../state/notification_prefs.dart';
@@ -47,18 +41,13 @@ import '../state/session_status.dart';
 import '../state/toolbox_nav.dart';
 import '../theme.dart';
 import '../models/device_label.dart';
-import 'account_vault_page.dart';
 import 'assets_page.dart';
 import 'automation_page.dart';
-import 'claim_page.dart';
 import 'desktop_settings_page.dart';
 import 'diagnostics_page.dart';
 import 'haptics.dart';
-import 'login_web_page.dart';
 import 'model_settings_page.dart';
 import 'motion.dart';
-import 'quota_page.dart';
-import 'rewards_page.dart';
 import 'session_panel.dart';
 import 'sheet_shell.dart';
 import 'status_led.dart';
@@ -87,15 +76,8 @@ class _SessionViewState extends ConsumerState<SessionView> {
   SessionIndexNotifier? _sessionIndexNotifier;
   ActiveSessionNotifier? _activeSessionNotifier;
   AutomationNotifier? _automationNotifier;
-  ClaimEntryNotifier? _claimEntryNotifier;
-  ClaimServiceNotifier? _claimServiceNotifier;
   ServiceReadinessNotifier? _readinessNotifier;
   ApprovalCenterNotifier? _approvalCenterNotifier;
-  ClaimSchedulerHub? _claimSchedulerHubNotifier;
-
-  bool _claimEntryProbed = false;
-
-  /// 宿主当前工作区缓存（sessionIndex 的 workspacePath 实测全 null 时的回退）。
   String? _hostWorkspacePath;
 
   int _readinessEpoch = 0;
@@ -130,7 +112,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
 
   /// 自动注入防循环键（「设备 id + 账号 id」）：已注入/已确认有票后记录，
   /// 避免每次 reload 的 onLoadStop 都回读并重复注入（问题二十）。
-  String? _autoInjectedKey;
 
   @override
   void didChangeDependencies() {
@@ -140,12 +121,9 @@ class _SessionViewState extends ConsumerState<SessionView> {
     _sessionIndexNotifier ??= ref.read(sessionIndexProvider.notifier);
     _activeSessionNotifier ??= ref.read(activeSessionProvider.notifier);
     _automationNotifier ??= ref.read(automationProvider.notifier);
-    _claimEntryNotifier ??= ref.read(claimEntryProvider.notifier);
-    _claimServiceNotifier ??= ref.read(claimServiceProvider.notifier);
     _readinessNotifier ??= ref.read(serviceReadinessProvider.notifier);
     _approvalCenterNotifier ??= ref.read(approvalCenterProvider.notifier);
     // dispose 里还要用：ref 在 unmount 时不可用，先缓存（同其余 notifier）。
-    _claimSchedulerHubNotifier ??= ref.read(claimSchedulerHubProvider.notifier);
     _startDispatch();
     _startBackgroundHeartbeat();
   }
@@ -304,20 +282,41 @@ class _SessionViewState extends ConsumerState<SessionView> {
     } on RpcRemoteException catch (e) {
       debugPrint('[zr-resume] write-path probe rsp: ${e.message}');
       if (e.message.contains('no-services')) {
-        _reloadOnWriteDead(seq);
+        unawaited(_reloadOnWriteDead(seq));
       }
     } catch (e) {
       debugPrint('[zr-resume] write-path probe dead: $e');
-      _reloadOnWriteDead(seq);
+      unawaited(_reloadOnWriteDead(seq));
     } finally {
       _resumeProbeInFlight = false;
     }
   }
 
-  void _reloadOnWriteDead(int seq) {
+  Future<void> _reloadOnWriteDead(int seq) async {
     if (!mounted || seq != _resumeProbeSeq || _loading) return;
+    // 写通道探测依赖注入钩子发现宿主服务；钩子未就绪时会把「活着的页面」误判为断连。
+    // 页面仍能执行 JS 就不整页重载，交给网页客户端自己的重连，避免回前台白屏/重连动画。
+    final pageAlive = await _pageStillAlive();
+    if (!ResumeHealthPolicy.shouldReloadAfterWriteDead(pageAlive: pageAlive)) {
+      debugPrint('[zr-resume] write-path dead but page alive -> skip reload');
+      return;
+    }
     _manualReload('resume-write-dead');
     ref.read(resumeReloadEpochProvider.notifier).bump();
+  }
+
+  /// 页面是否仍可执行 JS（2s 超时）；只有返回 false 才认为需要整页重载。
+  Future<bool> _pageStillAlive() async {
+    final controller = _controller;
+    if (controller == null) return false;
+    try {
+      final state = await controller
+          .evaluateJavascript(source: 'document.readyState')
+          .timeout(const Duration(seconds: 2));
+      return state is String && state.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _goHome() => ref
@@ -500,7 +499,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
     final epoch = _readinessEpoch;
     try {
       final report = await ServiceProbe.run(bridge);
-      if (widget.device.kind != DeviceKind.v2) return;
       if (!mounted || epoch != _readinessEpoch) return;
       final dump = report['dump'];
       if (dump is Map && dump['ok'] == true) {
@@ -536,15 +534,16 @@ class _SessionViewState extends ConsumerState<SessionView> {
           builder: (_) => AuthPopupPage(
             device: widget.device,
             windowId: action.windowId,
-            initialRequest: AuthPopupPolicy.initialRequestFor(action),
+            initialRequest: action.request.url != null &&
+                    action.request.url.toString() != 'about:blank'
+                ? action.request
+                : null,
           ),
         ),
       ),
     );
     return true;
   }
-
-  // ---- 账号与登录（V2 P0 接线）----
 
   Future<String?> _evaluateOnPage(String script) async {
     final controller = _controller;
@@ -555,218 +554,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
       debugPrint('[zr-vault] evaluate failed: $e');
       return null;
     }
-  }
-
-  /// 回读当前设备 zcode.z.ai origin 的凭据仓（保全/保存当前登录共用）。
-  Future<Map<String, String>> _readCurrentCredentials() async {
-    final raw = await _evaluateOnPage(AccountVault.credentialReadScript());
-    return AccountVault.parseReadResult(raw);
-  }
-
-  /// 账号注入 + 刷新（账号库页「应用」回调通道）。
-  Future<bool> _applyAccountToWebView(Account account) async {
-    final script = AccountVault.applyToDevice(account, widget.device);
-    if (script.isNotEmpty) {
-      await _evaluateOnPage(script);
-    }
-    await _manualReload('vault-apply');
-    return true;
-  }
-
-  /// 加载后自检：设备已绑定账号且页面 localStorage 缺 `zcodejwttoken` 时，
-  /// 自动注入一次并 reload（问题二十：从账户添加设备后登录态自动跟上）。
-  ///
-  /// 防循环：注入/确认有票后记录「设备 id + 账号 id」键，后续 onLoadStop
-  /// 直接跳过；账号换绑（键变化）才会重新自检。
-  ///
-  /// 静默降级：controller 未就绪、evaluate 失败（回读返回 null）、
-  /// 无绑定账号、注入脚本为空 → 一律跳过，不弹错、不阻塞加载。
-  Future<void> _autoInjectBoundAccountIfNeeded() async {
-    if (!mounted) return;
-    final controller = _controller;
-    if (controller == null) return;
-    final account = ref.read(accountsProvider).activeAccountOf(widget.device);
-    if (account == null) {
-      // 解绑/登出后清空一次性键，重新绑定同一账号时仍能自检注入。
-      _autoInjectedKey = null;
-      return;
-    }
-    final key = '${widget.device.id}:${account.id}';
-    if (_autoInjectedKey == key) return;
-    final raw = await _evaluateOnPage(AccountVault.credentialReadScript());
-    if (raw == null) return; // evaluate 失败/控制器不可用：静默跳过
-    final stored = AccountVault.parseReadResult(raw);
-    final jwt = stored['zcodejwttoken'];
-    if (jwt != null && jwt.isNotEmpty) {
-      _autoInjectedKey = key; // 已有票：标记已处理，后续不再回读
-      return;
-    }
-    final script = AccountVault.credentialInjectScript(account);
-    if (script.isEmpty) return;
-    await _evaluateOnPage(script);
-    _autoInjectedKey = key;
-    if (!mounted) return;
-    await _manualReload('auto-inject');
-  }
-
-  Future<void> _openLogin() async {
-    if (!mounted) return;
-    final outcome = await Navigator.of(context).push<LoginWebOutcome>(
-      MaterialPageRoute<LoginWebOutcome>(
-        fullscreenDialog: true,
-        builder: (_) => LoginWebPage(device: widget.device),
-      ),
-    );
-    if (!mounted) return;
-    unawaited(
-      ref.read(accountsProvider.notifier).reload().catchError((Object e) {
-        debugPrint('[zr-vault] reload failed: $e');
-      }),
-    );
-    switch (outcome) {
-      case LoginWebOutcome.done:
-        await _manualReload('login-done');
-      case LoginWebOutcome.fallbackPopup:
-        // 改用既有弹窗通路：刷新页面，未登录态由宿主页自开 OAuth 弹窗。
-        await _manualReload('login-fallback-popup');
-      case LoginWebOutcome.dismissed:
-      case null:
-        break;
-    }
-  }
-
-  Future<void> _openAccountVault() async {
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AccountVaultPage(
-          device: widget.device,
-          onCaptureCurrent: _readCurrentCredentials,
-          onApply: _applyAccountToWebView,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    unawaited(
-      ref.read(accountsProvider.notifier).reload().catchError((Object e) {
-        debugPrint('[zr-vault] reload failed: $e');
-      }),
-    );
-  }
-
-  Future<void> _confirmLogout() async {
-    final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.acctLogoutConfirmTitle),
-        content: Text(l10n.acctLogoutConfirmBody),
-        actions: [
-          TextButton(
-            key: const Key('acct-logout-cancel'),
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            key: const Key('acct-logout-ok'),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(l10n.acctLogout),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    await _logout();
-  }
-
-  Future<void> _logout() async {
-    final l10n = AppLocalizations.of(context)!;
-    final account = ref.read(accountsProvider).activeAccountOf(widget.device);
-    var revokeError = '';
-    if (account?.jwt != null && account!.jwt!.isNotEmpty) {
-      try {
-        await ZaiAuthClient().revokeAll(
-          account.jwt!,
-          deviceMid: account.virtualDeviceMid,
-        );
-      } catch (e) {
-        debugPrint('[zr-vault] revoke-all failed: $e');
-        revokeError = '$e';
-      }
-    }
-    // 清本设备 localStorage 凭据仓 + 解除在用绑定 + reload。
-    await _evaluateOnPage(AccountVault.credentialClearScript());
-    await ref
-        .read(accountsProvider.notifier)
-        .setActiveForDevice(widget.device, null);
-    if (!mounted) return;
-    await _manualReload('logout');
-    if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            revokeError.isEmpty
-                ? l10n.acctLogoutDone
-                : l10n.acctLogoutFailed(revokeError),
-          ),
-        ),
-      );
-  }
-
-  Future<void> _showAccountSheet() async {
-    final l10n = AppLocalizations.of(context)!;
-    final active = ref.read(accountsProvider).activeAccountOf(widget.device);
-    await showZrSheet<void>(
-      context: context,
-      builder: (sheetContext) {
-        final zt = sheetContext.zt;
-        Widget action(String label, IconData icon, VoidCallback onTap) =>
-            ListTile(
-              leading: Icon(icon, size: 20, color: zt.textLo),
-              title: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: zt.textHi,
-                ),
-              ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                onTap();
-              },
-            );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Text(
-                l10n.acctSessionActions,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: zt.textLo,
-                ),
-              ),
-            ),
-            action(l10n.loginEntry, Icons.login_rounded, () {
-              unawaited(_openLogin());
-            }),
-            action(l10n.acctVaultEntry, Icons.account_circle_outlined, () {
-              unawaited(_openAccountVault());
-            }),
-            if (active != null)
-              action(l10n.acctLogout, Icons.logout_rounded, () {
-                unawaited(_confirmLogout());
-              }),
-          ],
-        );
-      },
-    );
   }
 
   UnmodifiableListView<UserScript> _userScripts(bool dark) =>
@@ -1045,25 +832,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
     );
   }
 
-  Future<void> _openClaim() async {
-    final bridge = _rpcBridge;
-    if (bridge == null) {
-      _showSessionNotReady();
-      return;
-    }
-    if (!await _ensureServiceReady()) return;
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ClaimPage(
-          device: widget.device,
-          bridge: bridge,
-          onDiagnosticsPressed: _openDiagnostics,
-        ),
-      ),
-    );
-  }
-
   Future<void> _openUsage() async {
     final bridge = _rpcBridge;
     if (bridge == null) {
@@ -1107,50 +875,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
         builder: (_) => DiagnosticsPage(
           device: widget.device,
           bridge: bridge,
-          // 端点探测 billing/balance 用设备在用账号的 zai JWT。
-          tokenProvider: () async => ticketsOfActiveAccount(
-            ref.read(accountsProvider),
-            widget.device,
-          ).quotaTokens,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openQuota() async {
-    final bridge = _rpcBridge;
-    if (bridge == null) {
-      _showSessionNotReady();
-      return;
-    }
-    if (!await _ensureServiceReady()) return;
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => QuotaPage(
-          device: widget.device,
-          bridge: bridge,
-          // 设备在用账号的直连票据（额度通路 B）。
-          tokenProvider: () async => ticketsOfActiveAccount(
-            ref.read(accountsProvider),
-            widget.device,
-          ).quotaTokens,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openRewards() async {
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => RewardsPage(
-          device: widget.device,
-          // 福利页 localStorage 五键（含登录门控 zcodejwttoken）。
-          credentialsProvider: () async => ticketsOfActiveAccount(
-            ref.read(accountsProvider),
-            widget.device,
-          ).rewardsCredentials,
         ),
       ),
     );
@@ -1242,35 +966,8 @@ class _SessionViewState extends ConsumerState<SessionView> {
         sessions.values.map((s) => s.workspacePath).nonNulls.firstOrNull;
   }
 
-  /// 领券入口能力探针：只回答「宿主有没有领券服务能力」。
-  ///
-  /// 业务态（无券可领 / 空 plans / manual_claim_preview_missing_data）
-  /// **不得**写成不可用——那是「有可领」徽标的事（claimEntryProvider），
-  /// 混用会让卡片被一次空结果永久锁死（修复前缺陷）。
-  Future<void> _probeClaimEntry() async {
-    final bridge = _rpcBridge;
-    if (bridge == null) {
-      debugPrint('claimEntry: probe skip（bridge 未就绪）');
-      return;
-    }
-    final result = await ServiceProbe.checkClaimService(bridge);
-    if (!mounted) return;
-    debugPrint(
-      'claimEntry: service available=${result.available} '
-      'reason=${result.reason}',
-    );
-    _claimServiceNotifier?.mark(
-      widget.device.id,
-      result.available,
-      reason: result.reason,
-    );
-  }
-
   @override
   void dispose() {
-    // P2-1：会话销毁（设备移除/页面关闭）→ 自动领取停表。
-    // ref 在 unmount 时不可用，使用 didChangeDependencies 缓存的 notifier。
-    _claimSchedulerHubNotifier?.detach(widget.device.id);
     // P1-4：审批中心解绑。
     _approvalCenterNotifier?.detach(widget.device.id);
     _statusNotifier?.forget(widget.device.id);
@@ -1278,74 +975,12 @@ class _SessionViewState extends ConsumerState<SessionView> {
     _sessionIndexNotifier?.forget(widget.device.id);
     _activeSessionNotifier?.forget(widget.device.id);
     _automationNotifier?.forget(widget.device.id);
-    _claimEntryNotifier?.forget(widget.device.id);
-    _claimServiceNotifier?.forget(widget.device.id);
     _readinessNotifier?.forget(widget.device.id);
     _rpcBridge?.dispose();
     _dispatchServer?.dispose();
     _resumeGrace?.cancel();
     _backgroundHeartbeatTimer?.cancel();
     super.dispose();
-  }
-
-  /// JWT 过期前 24h 横幅（读账号库，P0-7）。
-  Widget _buildJwtExpiringBanner(BuildContext context) {
-    final account = ref.watch(accountsProvider).activeAccountOf(widget.device);
-    if (account == null || !account.expiringSoon) {
-      return const SizedBox.shrink();
-    }
-    final l10n = AppLocalizations.of(context)!;
-    final exp = account.jwtExpAtMs;
-    final hoursLeft = exp == null
-        ? 1
-        : ((exp - DateTime.now().millisecondsSinceEpoch) / 3600000)
-              .ceil()
-              .clamp(1, 999999);
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: context.zt.warn.withValues(alpha: 0.10),
-        border: Border(left: BorderSide(color: context.zt.warn, width: 3)),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Row(
-        children: [
-          Icon(Icons.schedule_rounded, size: 20, color: context.zt.warn),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              l10n.loginJwtExpiringBanner(hoursLeft),
-              key: const Key('jwt-expiring-banner'),
-              style: TextStyle(fontSize: 12, color: context.zt.textLo),
-            ),
-          ),
-          const SizedBox(width: 10),
-          InkWell(
-            key: const Key('jwt-expiring-relogin'),
-            borderRadius: BorderRadius.circular(6),
-            onTap: () => unawaited(_openLogin()),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: context.zt.warn.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: context.zt.warn.withValues(alpha: 0.30),
-                ),
-              ),
-              child: Text(
-                l10n.loginRelogin,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: context.zt.warn,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -1363,30 +998,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
         _onAppResume();
       }
     });
-    // P2-1：仅设备 live 时运行自动领取轮次。
-    ref.listen(sessionStatusProvider, (prev, next) {
-      ref
-          .read(claimSchedulerHubProvider.notifier)
-          .setLive(
-            widget.device.id,
-            next[widget.device.id] == SessionStatus.live,
-          );
-    });
-    // P2-5：配置变更（开关/静默时段）实时作用于调度代理。
-    ref.listen(claimConfigProvider, (prev, next) {
-      final config = next[widget.device.id];
-      if (config != null) {
-        ref
-            .read(claimSchedulerHubProvider.notifier)
-            .updateConfig(widget.device.id, config);
-      }
-    });
-    // P2-7：领取结果通知点击 → 打开本设备领取页。
-    ref.listen(claimOpenRequestProvider, (prev, next) {
-      if (next == null || next != widget.device.id) return;
-      ref.read(claimOpenRequestProvider.notifier).consume();
-      _openClaim();
-    });
     // P4-7：通知直达 → 定位具体会话（webview 内滚动展开）。
     ref.listen(sessionJumpRequestProvider, (prev, next) {
       if (next == null || next.deviceId != widget.device.id) return;
@@ -1399,17 +1010,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
       ref.read(diagnosticsOpenRequestProvider.notifier).consume();
       _openDiagnostics();
     });
-    if (!_claimEntryProbed &&
-        status == SessionStatus.live &&
-        _rpcBridge != null) {
-      _claimEntryProbed = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _probeClaimEntry();
-      });
-    } else if (status != SessionStatus.live) {
-      // 离 live 后允许再次探测（否则卡片状态会停在最后一次读数上）。
-      _claimEntryProbed = false;
-    }
     final webDark = Theme.of(context).brightness == Brightness.dark;
     if (_appliedWebDark != webDark) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1492,22 +1092,12 @@ class _SessionViewState extends ConsumerState<SessionView> {
                 : const SizedBox(height: 2, width: double.infinity),
           ),
           actions: [
-            if (widget.device.kind == DeviceKind.v2)
-              IconButton(
-                key: const Key('session-account-entry'),
-                icon: const Icon(Icons.account_circle_outlined),
-                tooltip: l10n.loginAccountMenu,
-                onPressed: _showAccountSheet,
-              ),
             _ToolboxEntryButton(
               device: widget.device,
               onAutomationPressed: _openAutomation,
-              onClaimPressed: _openClaim,
               onUsagePressed: _openUsage,
               onModelSettingsPressed: _openModelSettings,
               onDiagnosticsPressed: _openDiagnostics,
-              onQuotaPressed: _openQuota,
-              onRewardsPressed: _openRewards,
               onDesktopSettingsPressed: _openDesktopSettings,
               onAssetsPressed: _openAssets,
               gitClient: _rpcBridge == null
@@ -1515,8 +1105,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
                   : GitOverviewClient(_rpcBridge!),
               workspacePath: _activeWorkspacePath() ?? _hostWorkspacePath,
               onOpened: () {
-                // 开面板即复查领券能力（灰卡自愈）并预热宿主工作区缓存。
-                unawaited(_probeClaimEntry());
                 unawaited(_ensureHostWorkspacePath());
               },
             ),
@@ -1590,7 +1178,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
               curve: ZrMotion.curve,
               child:
                   shouldShowIsolationFallback(
-                    kind: widget.device.kind,
                     multiProfileSupported:
                         ref.watch(multiProfileSupportedProvider).value ?? true,
                   )
@@ -1624,11 +1211,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
                       ),
                     )
                   : const SizedBox.shrink(),
-            ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              child: _buildJwtExpiringBanner(context),
             ),
             Expanded(
               child: ColoredBox(
@@ -1665,9 +1247,13 @@ class _SessionViewState extends ConsumerState<SessionView> {
                         onWebViewCreated: (controller) {
                           _controller = controller;
                           if (kDebugMode) {
-                            InAppWebViewController.setWebContentsDebuggingEnabled(
-                              true,
-                            );
+                            // Android 专有调试开关：iOS 平台实现会抛
+                            // UnimplementedError，中断 onWebViewCreated 后续装配
+                            //（表现为会话页空白、URL 不加载）。
+                            if (PlatformCaps.isAndroid) {
+                              InAppWebViewController
+                                  .setWebContentsDebuggingEnabled(true);
+                            }
                             debugPrint(
                               '[zr-diag] webview created dev=${widget.device.id}',
                             );
@@ -1675,19 +1261,11 @@ class _SessionViewState extends ConsumerState<SessionView> {
                           _rpcBridge = RpcBridge(
                             deviceId: widget.device.id,
                             dispatch: _dispatchServer!,
-                            onServiceState: widget.device.kind == DeviceKind.v2
-                                ? (ready) => _reportServiceReadiness(
-                                    ready
-                                        ? ServiceReadiness.ready
-                                        : ServiceReadiness.unavailable,
-                                  )
-                                : null,
-                          );
-                          // P2-1：自动领取装配（通路 A 宿主 RPC）。
-                          unawaited(
-                            ref
-                                .read(claimSchedulerHubProvider.notifier)
-                                .attach(widget.device, _rpcBridge!),
+                            onServiceState: (ready) => _reportServiceReadiness(
+                              ready
+                                  ? ServiceReadiness.ready
+                                  : ServiceReadiness.unavailable,
+                            ),
                           );
                           // P1-4：审批动作客户端注册（通知动作按钮回执）。
                           ref
@@ -1750,9 +1328,6 @@ class _SessionViewState extends ConsumerState<SessionView> {
                             _probeArmed = true;
                             _readinessEpoch++;
                             _readinessNotifier?.reset(widget.device.id);
-                            _claimEntryProbed = false;
-                            _claimEntryNotifier?.reset(widget.device.id);
-                            _claimServiceNotifier?.reset(widget.device.id);
                           }
                         },
                         onLoadStop: (_, _) {
@@ -1761,14 +1336,8 @@ class _SessionViewState extends ConsumerState<SessionView> {
                             _syncWebTheme(
                               Theme.of(context).brightness == Brightness.dark,
                             );
-                            if (widget.device.kind == DeviceKind.v2) {
-                              unawaited(_probeServiceReady());
-                            }
-                            // 错误恢复后复查领券服务能力（灰卡自愈）。
-                            unawaited(_probeClaimEntry());
+                            unawaited(_probeServiceReady());
                             unawaited(_ensureHostWorkspacePath());
-                            // 绑定账号的自动注入自检（问题二十）。
-                            unawaited(_autoInjectBoundAccountIfNeeded());
                           }
                         },
                         onReceivedError: (controller, request, error) async {
@@ -1818,12 +1387,9 @@ class _ToolboxEntryButton extends ConsumerWidget {
   const _ToolboxEntryButton({
     required this.device,
     required this.onAutomationPressed,
-    required this.onClaimPressed,
     required this.onUsagePressed,
     required this.onModelSettingsPressed,
     this.onDiagnosticsPressed,
-    this.onQuotaPressed,
-    this.onRewardsPressed,
     this.onDesktopSettingsPressed,
     this.onAssetsPressed,
     this.gitClient,
@@ -1837,12 +1403,9 @@ class _ToolboxEntryButton extends ConsumerWidget {
   final VoidCallback? onOpened;
 
   final VoidCallback onAutomationPressed;
-  final VoidCallback onClaimPressed;
   final VoidCallback onUsagePressed;
   final VoidCallback onModelSettingsPressed;
   final VoidCallback? onDiagnosticsPressed;
-  final VoidCallback? onQuotaPressed;
-  final VoidCallback? onRewardsPressed;
   final VoidCallback? onDesktopSettingsPressed;
   final VoidCallback? onAssetsPressed;
 
@@ -1855,12 +1418,11 @@ class _ToolboxEntryButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final autoBoard = ref.watch(automationProvider)[device.id];
-    final claimReady = ref.watch(claimEntryProvider)[device.id] == true;
     // P1-9：审批待办并入工具箱入口徽标（event_feed 的 permPending）。
     final permPending =
         ref.watch(eventFeedProvider)[device.id]?.permPending ?? false;
     final hasActiveNotice =
-        (autoBoard?.queuedCount ?? 0) > 0 || claimReady || permPending;
+        (autoBoard?.queuedCount ?? 0) > 0 || permPending;
 
     return IconButton(
       icon: Badge(
@@ -1876,53 +1438,15 @@ class _ToolboxEntryButton extends ConsumerWidget {
           context: context,
           device: device,
           onAutomationPressed: onAutomationPressed,
-          onClaimPressed: onClaimPressed,
           onUsagePressed: onUsagePressed,
           onModelSettingsPressed: onModelSettingsPressed,
           onDiagnosticsPressed: onDiagnosticsPressed,
-          onQuotaPressed: onQuotaPressed,
-          onRewardsPressed: onRewardsPressed,
           onDesktopSettingsPressed: onDesktopSettingsPressed,
           onAssetsPressed: onAssetsPressed,
           gitClient: gitClient,
           workspacePath: workspacePath,
         );
       },
-    );
-  }
-}
-
-class ClaimEntryButton extends ConsumerWidget {
-  const ClaimEntryButton({
-    super.key,
-    required this.deviceId,
-    required this.onPressed,
-  });
-
-  final String deviceId;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final visible = ref.watch(claimEntryProvider)[deviceId] == true;
-    return AnimatedSwitcher(
-      duration: ZrMotion.duration(120),
-      child: visible
-          ? IconButton(
-              key: const ValueKey('claim-entry-on'),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-              style: const ButtonStyle(
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              icon: Badge(
-                backgroundColor: context.zt.accent,
-                child: const Icon(Icons.card_giftcard, size: 20),
-              ),
-              tooltip: AppLocalizations.of(context)!.claimEntryTooltip,
-              onPressed: onPressed,
-            )
-          : const SizedBox.shrink(key: ValueKey('claim-entry-off')),
     );
   }
 }

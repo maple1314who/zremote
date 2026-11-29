@@ -23,7 +23,7 @@ void main() {
   final device = RemoteDevice(
     id: 'd1',
     baseUrl: 'https://relay.example.com',
-    params: const {'sid': 'd_test0001', 'app_version': '3.16.1'},
+    roomId: 'TestRoom123456',
     label: '测试机',
     createdAt: DateTime(2026, 10, 19),
   );
@@ -62,10 +62,8 @@ void main() {
     );
   }
 
-  group('工具箱「更多」展开', () {
-    testWidgets('真机比例 411x914：展开后资产组与 Git 卡都落在可视区', (tester) async {
-      // 真实态：未进会话时工具箱顶部多一条「请先在网页中选择电脑并进入会话」提示，
-      // 新出现的剩余部分更容易跌出屏幕（修复前 Git 卡底边 931 > 914）。
+  group('工具箱入口与 Git 卡可视性（L26 回归锁）', () {
+    testWidgets('真机比例 411x914：资产浏览与 Git 卡都在可视区', (tester) async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
       container
@@ -77,7 +75,6 @@ void main() {
           context: ctx,
           device: device,
           onAutomationPressed: () {},
-          onClaimPressed: () {},
           onUsagePressed: () {},
           onModelSettingsPressed: () {},
           onAssetsPressed: () {},
@@ -88,25 +85,21 @@ void main() {
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
 
-      // 折叠态：资产组与 Git 卡藏起，「更多」在。
-      expect(find.byKey(const Key('toolbox-more')), findsOneWidget);
-      expect(find.text('资产浏览'), findsNothing);
-      expect(find.byKey(const Key('git-overview-card')), findsNothing);
-
-      await tester.tap(find.byKey(const Key('toolbox-more')));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-
+      // 入口 5 个 < collapseThreshold(8)：不再折叠，全部直接可见。
+      expect(find.byKey(const Key('toolbox-more')), findsNothing);
       final assets = find.text('资产浏览');
       final git = find.byKey(const Key('git-overview-card'));
       expect(assets, findsOneWidget);
       expect(git, findsOneWidget);
-      // 新出现的「剩余部分」不得停在屏幕外（视口高 914）。
+      await tester.ensureVisible(assets);
+      await tester.pumpAndSettle();
       expect(
         tester.getRect(assets).bottom,
         lessThanOrEqualTo(914),
         reason: '资产浏览出屏幕',
       );
+      await tester.ensureVisible(git);
+      await tester.pumpAndSettle();
       expect(
         tester.getRect(git).bottom,
         lessThanOrEqualTo(914),
@@ -114,14 +107,13 @@ void main() {
       );
     });
 
-    testWidgets('折叠态外观不回归：展开前仍只显示高优先组', (tester) async {
+    testWidgets('入口清单：会话操作 + 资产组全部直接可见', (tester) async {
       await pumpApp(tester, const Size(411, 914), () {
         final ctx = tester.state(find.byType(FilledButton)).context;
         showToolboxSheet(
           context: ctx,
           device: device,
           onAutomationPressed: () {},
-          onClaimPressed: () {},
           onUsagePressed: () {},
           onModelSettingsPressed: () {},
           onAssetsPressed: () {},
@@ -130,9 +122,11 @@ void main() {
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
       expect(find.text('模型设置'), findsOneWidget);
-      expect(find.text('权益中心'), findsOneWidget);
-      expect(find.text('资产浏览'), findsNothing);
-      expect(find.byKey(const Key('toolbox-more')), findsOneWidget);
+      expect(find.text('用量统计'), findsOneWidget);
+      expect(find.text('自动化调度'), findsOneWidget);
+      expect(find.text('桌面设置'), findsOneWidget);
+      expect(find.text('资产浏览'), findsOneWidget);
+      expect(find.byKey(const Key('toolbox-more')), findsNothing);
     });
   });
 

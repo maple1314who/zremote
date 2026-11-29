@@ -4,10 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_localizations.dart';
 import '../models/device.dart';
 import '../services/git_overview.dart';
-import '../services/service_probe.dart';
 import '../state/automation.dart';
-import '../state/claim_entry.dart';
-import '../state/claim_history.dart';
 import '../state/event_feed.dart';
 import '../state/service_readiness.dart';
 import '../theme.dart';
@@ -18,12 +15,9 @@ Future<void> showToolboxSheet({
   required BuildContext context,
   required RemoteDevice device,
   required VoidCallback onAutomationPressed,
-  required VoidCallback onClaimPressed,
   required VoidCallback onUsagePressed,
   required VoidCallback onModelSettingsPressed,
   VoidCallback? onDiagnosticsPressed,
-  VoidCallback? onQuotaPressed,
-  VoidCallback? onRewardsPressed,
   VoidCallback? onDesktopSettingsPressed,
   VoidCallback? onAssetsPressed,
   GitOverviewClient? gitClient,
@@ -34,12 +28,9 @@ Future<void> showToolboxSheet({
     builder: (sheetContext) => ToolboxSheet(
       device: device,
       onAutomationPressed: onAutomationPressed,
-      onClaimPressed: onClaimPressed,
       onUsagePressed: onUsagePressed,
       onModelSettingsPressed: onModelSettingsPressed,
       onDiagnosticsPressed: onDiagnosticsPressed,
-      onQuotaPressed: onQuotaPressed,
-      onRewardsPressed: onRewardsPressed,
       onDesktopSettingsPressed: onDesktopSettingsPressed,
       onAssetsPressed: onAssetsPressed,
       gitClient: gitClient,
@@ -55,12 +46,9 @@ class ToolboxSheet extends ConsumerStatefulWidget {
     super.key,
     required this.device,
     required this.onAutomationPressed,
-    required this.onClaimPressed,
     required this.onUsagePressed,
     required this.onModelSettingsPressed,
     this.onDiagnosticsPressed,
-    this.onQuotaPressed,
-    this.onRewardsPressed,
     this.onDesktopSettingsPressed,
     this.onAssetsPressed,
     this.gitClient,
@@ -69,14 +57,10 @@ class ToolboxSheet extends ConsumerStatefulWidget {
 
   final RemoteDevice device;
   final VoidCallback onAutomationPressed;
-  final VoidCallback onClaimPressed;
   final VoidCallback onUsagePressed;
   final VoidCallback onModelSettingsPressed;
   final VoidCallback? onDiagnosticsPressed;
 
-  /// 额度中心 / 福利中心入口（P1-2 / P1-3）；null 时卡片置灰。
-  final VoidCallback? onQuotaPressed;
-  final VoidCallback? onRewardsPressed;
 
   /// 桌面设置遥控（P1-6）/ 资产浏览（P1-8）；null 时置灰。
   final VoidCallback? onDesktopSettingsPressed;
@@ -108,18 +92,6 @@ class _ToolboxSheetState extends ConsumerState<ToolboxSheet> {
     final zt = context.zt;
     final l10n = AppLocalizations.of(context)!;
     final autoBoard = ref.watch(automationProvider)[widget.device.id];
-    final claimReady = ref.watch(claimEntryProvider)[widget.device.id] == true;
-    // 「服务可用（能力）」与「有可领（业务）」分离：卡片 enabled 只由能力决定，
-    // 未探测（unknown）按可用处理——不重蹈"探针锁死 → 卡片永灰"的覆辙。
-    final claimService = ref.watch(claimServiceProvider)[widget.device.id];
-    final claimServiceAvailable = claimService?.available ?? true;
-    // P2-7：徽标扩展「今日已领 N」（读 claim_history 当日成功计数）；
-    // claimReady 判定沿用现有（可领时优先展示可领徽标）。
-    final todayClaimed =
-        ref.watch(claimHistoryProvider)[widget.device.id]?.todayCount(
-              DateTime.now(),
-            ) ??
-        0;
     // P1-9：审批待办徽章（permPending）。
     final permPending =
         ref.watch(eventFeedProvider)[widget.device.id]?.permPending ?? false;
@@ -163,39 +135,6 @@ class _ToolboxSheetState extends ConsumerState<ToolboxSheet> {
         subtitle: l10n.toolboxDesktopSettingsDesc,
         onTap: widget.onDesktopSettingsPressed,
         enabled: widget.onDesktopSettingsPressed != null,
-      ),
-      _ToolEntry(
-        id: 'quota',
-        group: _ToolGroup.account,
-        key: const Key('quota-toolbox-entry'),
-        icon: Icons.data_usage_rounded,
-        title: l10n.quotaToolboxTitle,
-        subtitle: l10n.quotaToolboxDesc,
-        onTap: widget.onQuotaPressed,
-        enabled: widget.onQuotaPressed != null,
-      ),
-      _ToolEntry(
-        id: 'rewards',
-        group: _ToolGroup.account,
-        key: const Key('rewards-toolbox-entry'),
-        icon: Icons.redeem_outlined,
-        title: l10n.rewardsToolboxTitle,
-        subtitle: l10n.rewardsToolboxDesc,
-        onTap: widget.onRewardsPressed,
-        enabled: widget.onRewardsPressed != null,
-      ),
-      _ToolEntry(
-        id: 'claim',
-        group: _ToolGroup.account,
-        icon: Icons.card_giftcard_rounded,
-        title: l10n.toolboxClaim,
-        subtitle: _claimSubtitle(l10n, claimServiceAvailable, claimService?.reason),
-        onTap: widget.onClaimPressed,
-        enabled: claimServiceAvailable,
-        badgeText: claimReady
-            ? l10n.toolboxClaimReady
-            : (todayClaimed > 0 ? l10n.claimHistTodayCount(todayClaimed) : null),
-        badgeColor: claimReady ? zt.live : zt.accent,
       ),
       _ToolEntry(
         id: 'assets',
@@ -449,13 +388,12 @@ class _ToolboxSheetState extends ConsumerState<ToolboxSheet> {
     final cards = <Widget>[
       for (final entry in entries)
         _ToolGridCard(
-          key: entry.key ?? Key('toolbox-entry-${entry.id}'),
+          key: Key('toolbox-entry-${entry.id}'),
           icon: entry.icon,
           title: entry.title,
           subtitle: entry.subtitle,
           enabled: entry.enabled,
           badgeText: entry.badgeText,
-          badgeColor: entry.badgeColor,
           onTap: () {
             Navigator.pop(context);
             entry.onTap?.call();
@@ -492,20 +430,6 @@ class _ToolboxSheetState extends ConsumerState<ToolboxSheet> {
     ];
   }
 
-  /// 权益中心副标题：服务不可用时把「为什么灰」直接写在卡片上，
-  /// 不再只给一个 45% 透明度的灰卡。
-  String _claimSubtitle(
-    AppLocalizations l10n,
-    bool available,
-    String? reason,
-  ) {
-    if (available || reason == null) return l10n.toolboxClaimDesc;
-    return switch (reason) {
-      ClaimServiceProbe.reasonNoMethod => l10n.claimServiceNoMethod,
-      ClaimServiceProbe.reasonNoServices => l10n.claimServiceNoServices,
-      _ => l10n.claimServiceProbeFailed,
-    };
-  }
 
   bool _matches(_ToolEntry entry) =>
       _matchesText(entry.title, entry.subtitle);
@@ -528,10 +452,8 @@ class _ToolEntry {
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.key,
     this.enabled = true,
     this.badgeText,
-    this.badgeColor,
   });
 
   final String id;
@@ -540,10 +462,8 @@ class _ToolEntry {
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
-  final Key? key;
   final bool enabled;
   final String? badgeText;
-  final Color? badgeColor;
 }
 
 class _ToolGridCard extends StatelessWidget {
@@ -555,7 +475,6 @@ class _ToolGridCard extends StatelessWidget {
     required this.onTap,
     this.enabled = true,
     this.badgeText,
-    this.badgeColor,
   });
 
   final IconData icon;
@@ -564,11 +483,11 @@ class _ToolGridCard extends StatelessWidget {
   final VoidCallback? onTap;
   final bool enabled;
   final String? badgeText;
-  final Color? badgeColor;
 
   @override
   Widget build(BuildContext context) {
     final zt = context.zt;
+    final badgeColor = enabled ? zt.accent : zt.textTertiary;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Material(
@@ -632,14 +551,10 @@ class _ToolGridCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: (badgeColor ??
-                                    (enabled ? zt.accent : zt.textTertiary))
-                                .withValues(alpha: 0.15),
+                            color: badgeColor.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(4),
                             border: Border.all(
-                              color: (badgeColor ??
-                                      (enabled ? zt.accent : zt.textTertiary))
-                                  .withValues(alpha: 0.4),
+                              color: badgeColor.withValues(alpha: 0.4),
                               width: 0.6,
                             ),
                           ),
@@ -650,8 +565,7 @@ class _ToolGridCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w600,
-                              color: badgeColor ??
-                                  (enabled ? zt.accent : zt.textTertiary),
+                              color: badgeColor,
                             ),
                           ),
                         ),
