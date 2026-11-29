@@ -31,6 +31,15 @@
 
 - 新增 `docs/架构设计/子系统-远程连接.md` 与 `docs/开发计划/20261128-2132-LCode远控适配-开发计划.md`；账号 / 额度 / 领取三个子系统设计改为「已移除」墓碑页（`3d1777f`）
 
+### 修复
+
+- **iOS 切后台回前台闪屏、反复出现「双方授权完成，正在接入工作区…」**：根因是 LCode 网页端数据通道断链后整页 `reload`，刷新链路会依次闪过底色、Logo 加载壳与配对衔接页。仅改 App 侧：切后台申请 `beginBackgroundTask` 短后台窗口并在切后台/回前台补发心跳 `ping`；新增冻结帧遮罩，断连/重载时铺上一帧快照并只显示顶部「正在恢复连接…」轻提示，回到工作区后淡出；首次配对与终态错误（4002–4007）不遮挡，10 秒超时或点击提示条立即撤罩。另补挂 iOS `onWebContentProcessDidTerminate` 恢复路径（`c9ed750`）
+- **明暗主题首帧闪白与状态灯长期停在「连接中」**：主题存储键改为 LCode 主键 `lcode-theme`（兼容旧 `zcode-theme`）并同步 `data-lcode-bootstrap-theme`；WebView 增加 `underPageBackgroundColor` 消除加载/过滚白底；识别 LCode `bridge.open` / `pong` 与数据套接字二进制业务帧，推进为 `live`（`c9ed750`）
+
+### 构建
+
+- **版本号升到 0.0.2**：`pubspec 0.0.2+2`，鸿蒙 `versionCode 2 / versionName 0.0.2`（`e00e9d3`）
+
 ## [2.3.0] - 2026-11-18
 
 > 自动领取体验增强：轮询间隔可配置 + 轮询倒计时/进度可视化。定向 119 例 + 全量 **1264 例全绿** + analyze 零问题。
