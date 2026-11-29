@@ -15,6 +15,17 @@ void main() {
       expect(RelayLedPolicy.onFrame(frame), SessionStatus.live);
     });
 
+    test('LCode bridge.open 与 pong 帧 → live', () {
+      expect(
+        RelayLedPolicy.onFrame('{"type":"bridge.open","resumed":true}'),
+        SessionStatus.live,
+      );
+      expect(
+        RelayLedPolicy.onFrame('{"type":"pong"}'),
+        SessionStatus.live,
+      );
+    });
+
     test('in-band error 帧：终态 code → error', () {
       for (final code in const ['KICKED', 'AUTH_FAILED', 'WRONG_PARAM']) {
         expect(
@@ -75,6 +86,48 @@ void main() {
         RelayLedPolicy.onWsEvent({'s': 'open', 'u': relayRoot}),
         SessionStatus.loading,
       );
+      expect(
+        RelayLedPolicy.onWsEvent({
+          's': 'data',
+          'u': 'wss://code.lemon.vin/ws?roomId=r1&auth=tok',
+        }),
+        SessionStatus.live,
+      );
+      expect(
+        RelayLedPolicy.onWsEvent({
+          's': 'data',
+          'u': 'wss://code.lemon.vin/ws/pair?roomId=r1&auth=cap',
+        }),
+        isNull,
+        reason: '配对套接字 /ws/pair 不计入业务通道 live',
+      );
+    });
+
+    test('LCode 关闭码：4002–4007 终态 error，4001/4008 可恢复 loading', () {
+      for (final code in const [4002, 4003, 4004, 4005, 4006, 4007]) {
+        expect(
+          RelayLedPolicy.onWsEvent({
+            's': 'closed',
+            'u': 'wss://code.lemon.vin/ws?roomId=r1&auth=tok',
+            'c': code,
+            'r': '',
+          }),
+          SessionStatus.error,
+          reason: 'code=$code',
+        );
+      }
+      for (final code in const [4001, 4008]) {
+        expect(
+          RelayLedPolicy.onWsEvent({
+            's': 'closed',
+            'u': 'wss://code.lemon.vin/ws?roomId=r1&auth=tok',
+            'c': code,
+            'r': '',
+          }),
+          SessionStatus.loading,
+          reason: 'code=$code',
+        );
+      }
     });
 
     test('窗口控制旁路 socket 的事件忽略', () {

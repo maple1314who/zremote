@@ -20,6 +20,7 @@ import '../services/platform_caps.dart';
 import '../services/rpc_bridge.dart';
 import '../services/rpc_codec.dart';
 import '../services/rpc_dispatch.dart';
+import '../services/reconnect_veil.dart';
 import '../services/resume_health.dart';
 import '../services/service_probe.dart';
 import '../services/session_jump.dart';
@@ -96,6 +97,13 @@ class _SessionViewState extends ConsumerState<SessionView> {
   bool _resumeProbeInFlight = false;
 
   final StateDiffer _stateDiffer = StateDiffer();
+
+  final ReconnectVeil _veil = ReconnectVeil();
+  Uint8List? _veilSnapshot;
+  bool _capturingSnapshot = false;
+  Timer? _veilPhaseTimer;
+  Timer? _veilFadeTimer;
+  Timer? _veilMaxHoldTimer;
 
   /// D1 后台保活心跳：后台时按周期用 evaluateJavascript 唤醒注入 JS 的轮询，
   /// 让任务完成事件在后台仍能被观察到并即时弹通知（保活只保进程，不保 JS）。
@@ -190,7 +198,187 @@ class _SessionViewState extends ConsumerState<SessionView> {
     if (oldDev.id == newDev.id &&
         (oldDev.baseUrl != newDev.baseUrl ||
             !mapEquals(oldDev.params, newDev.params))) {
+      _cancelVeilTimers();
+      _veil.resetForNewConnection();
+      _veilSnapshot = null;
       _manualReload();
+    }
+  }
+
+  void _cancelVeilTimers() {
+    _veilPhaseTimer?.cancel();
+    _veilPhaseTimer = null;
+    _veilFadeTimer?.cancel();
+    _veilFadeTimer = null;
+    _veilMaxHoldTimer?.cancel();
+    _veilMaxHoldTimer = null;
+  }
+
+  void _armVeil(String reason) {
+    if (!mounted) return;
+    final changed = _veil.onRecoverableDisruption(DateTime.now());
+    if (!changed && !_veil.visible) return;
+    _veilFadeTimer?.cancel();
+    _veilFadeTimer = null;
+    if (changed) {
+      debugPrint('[zr-veil] show reason=$reason hasSnapshot=${_veilSnapshot != null}');
+      setState(() {});
+    }
+    _veilMaxHoldTimer ??= Timer(_veil.maxHold, () {
+      _veilMaxHoldTimer = null;
+      if (mounted && _veil.visible) {
+        debugPrint('[zr-veil] auto-dismiss on maxHold timeout');
+        _dismissVeil();
+      }
+    });
+  }
+
+  void _dismissVeil({bool clearSnapshot = false}) {
+    _cancelVeilTimers();
+    final changed = _veil.dismiss();
+    if (clearSnapshot) _veilSnapshot = null;
+    if (changed && mounted) {
+      debugPrint('[zr-veil] dismiss');
+      setState(() {});
+    }
+  }
+
+  void _scheduleVeilPhaseCheck({
+    Duration delay = const Duration(milliseconds: 180),
+    int remainingAttempts = 30,
+  }) {
+    _veilPhaseTimer?.cancel();
+    _veilPhaseTimer = Timer(delay, () {
+      _veilPhaseTimer = null;
+      unawaited(_pollVeilPhase(remainingAttempts: remainingAttempts));
+    });
+  }
+
+  Future<void> _pollVeilPhase({required int remainingAttempts}) async {
+    if (!mounted) return;
+    final controller = _controller;
+    if (controller == null) return;
+    Object? raw;
+    try {
+      raw = await controller
+          .evaluateJavascript(
+            source: 'window.__zrPagePhase ? window.__zrPagePhase() : "boot"',
+          )
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      raw = null;
+    }
+    if (!mounted) return;
+    final phase = parseWebPagePhase(raw);
+    final isLive =
+        ref.read(sessionStatusProvider)[widget.device.id] == SessionStatus.live;
+    final wasVisible = _veil.visible;
+    final wasEverLive = _veil.hasBeenLive;
+    final now = DateTime.now();
+
+    if (phase == WebPagePhase.failed) {
+      _dismissVeil(clearSnapshot: true);
+      return;
+    }
+
+    if (phase == WebPagePhase.workspace && isLive) {
+      _veil.markWorkspaceLive();
+      if (wasVisible) {
+        _veilFadeTimer?.cancel();
+        _veilFadeTimer = Timer(const Duration(milliseconds: 180), () {
+          _veilFadeTimer = null;
+          if (!mounted) return;
+          if (_veil.onPhaseObserved(
+            phase: WebPagePhase.workspace,
+            isLive: true,
+            now: DateTime.now(),
+          )) {
+            _cancelVeilTimers();
+            debugPrint('[zr-veil] dismiss after workspace ready');
+            setState(() {});
+          }
+          unawaited(_captureVeilSnapshot());
+        });
+      } else if (!wasEverLive) {
+        unawaited(_captureVeilSnapshot());
+      }
+      return;
+    }
+
+    if (_veil.visible && _veil.isExpired(now)) {
+      _dismissVeil();
+      return;
+    }
+
+    if (remainingAttempts > 1 && (_veil.visible || (isLive && !_veil.hasBeenLive))) {
+      _scheduleVeilPhaseCheck(
+        delay: const Duration(milliseconds: 220),
+        remainingAttempts: remainingAttempts - 1,
+      );
+    }
+  }
+
+  Future<void> _captureVeilSnapshot() async {
+    if (!mounted || _capturingSnapshot) return;
+    final controller = _controller;
+    if (controller == null) return;
+    final isLive =
+        ref.read(sessionStatusProvider)[widget.device.id] == SessionStatus.live;
+    final now = DateTime.now();
+    if (!_veil.shouldCaptureSnapshot(isLive: isLive, now: now)) return;
+    _capturingSnapshot = true;
+    try {
+      final bytes = await controller
+          .takeScreenshot(
+            screenshotConfiguration: ScreenshotConfiguration(
+              compressFormat: CompressFormat.JPEG,
+              quality: 80,
+              afterScreenUpdates: false,
+            ),
+          )
+          .timeout(const Duration(milliseconds: 900));
+      if (mounted && bytes != null && bytes.isNotEmpty) {
+        _veilSnapshot = bytes;
+        _veil.recordSnapshotCaptured(DateTime.now());
+      }
+    } catch (_) {
+    } finally {
+      _capturingSnapshot = false;
+    }
+  }
+
+  void _pingDataWs() {
+    final controller = _controller;
+    if (controller == null || !mounted) return;
+    unawaited(
+      controller
+          .evaluateJavascript(
+            source: 'window.__zrPingDataWs ? window.__zrPingDataWs() : "none"',
+          )
+          .catchError((Object _) => null),
+    );
+  }
+
+  void _onBecameLive() {
+    if (_probeArmed) {
+      _probeArmed = false;
+      unawaited(_runServiceProbe());
+    }
+    if (_veil.visible) {
+      _scheduleVeilPhaseCheck();
+    } else if (!_veil.hasBeenLive) {
+      _scheduleVeilPhaseCheck(delay: const Duration(milliseconds: 220));
+    }
+  }
+
+  void _onRendererTerminated(String source) {
+    debugPrint('[zr-resume] renderer terminated source=$source');
+    _rendererGone = true;
+    if (!mounted) return;
+    _armVeil(source);
+    if (ref.read(appLifecycleProvider) == AppLifecycleState.resumed) {
+      _rendererGone = false;
+      _manualReload(source);
     }
   }
 
@@ -212,7 +400,16 @@ class _SessionViewState extends ConsumerState<SessionView> {
         if (event['s'] == 'closed') {
           debugPrint('[zr-resume] ws closed r=${event['r']} -> $status');
         }
-        if (status != null) _report(status);
+        if (status != null) {
+          _report(status);
+          if (status == SessionStatus.live) {
+            _onBecameLive();
+          } else if (status == SessionStatus.error) {
+            _dismissVeil(clearSnapshot: true);
+          } else if (event['s'] == 'closed') {
+            _armVeil('ws-closed');
+          }
+        }
       }
     } catch (_) {}
   }
@@ -342,10 +539,13 @@ class _SessionViewState extends ConsumerState<SessionView> {
       root = null;
     }
     final frameLed = RelayLedPolicy.onFrameRoot(root);
-    if (frameLed != null) _report(frameLed);
-    if (frameLed == SessionStatus.live && _probeArmed) {
-      _probeArmed = false;
-      unawaited(_runServiceProbe());
+    if (frameLed != null) {
+      _report(frameLed);
+      if (frameLed == SessionStatus.live) {
+        _onBecameLive();
+      } else if (frameLed == SessionStatus.error) {
+        _dismissVeil(clearSnapshot: true);
+      }
     }
 
     final activeSession = ActiveSessionExtractor.parseRoot(root);
@@ -615,6 +815,7 @@ class _SessionViewState extends ConsumerState<SessionView> {
     if (mounted) {
       setState(() => _errorShown = true);
       _report(SessionStatus.error);
+      _dismissVeil(clearSnapshot: true);
     }
   }
 
@@ -989,6 +1190,7 @@ class _SessionViewState extends ConsumerState<SessionView> {
     _dispatchServer?.dispose();
     _resumeGrace?.cancel();
     _backgroundHeartbeatTimer?.cancel();
+    _cancelVeilTimers();
     super.dispose();
   }
 
@@ -1002,8 +1204,17 @@ class _SessionViewState extends ConsumerState<SessionView> {
       _resumeWatch.onState(next, DateTime.now());
       // D1：回前台重置心跳节拍，避免下次切后台立刻连击。
       _syncBackgroundHeartbeat();
+      if (next == AppLifecycleState.inactive ||
+          next == AppLifecycleState.paused ||
+          next == AppLifecycleState.hidden) {
+        _pingDataWs();
+        if (next == AppLifecycleState.inactive) {
+          unawaited(_captureVeilSnapshot());
+        }
+      }
       if (next == AppLifecycleState.resumed &&
           prev != AppLifecycleState.resumed) {
+        _pingDataWs();
         _onAppResume();
       }
     });
@@ -1226,156 +1437,286 @@ class _SessionViewState extends ConsumerState<SessionView> {
                 color: context.zt.bg,
                 child: _dispatchPort == null
                     ? const SizedBox.expand()
-                    : InAppWebView(
-                        initialUrlRequest: _freshRequest(),
-                        initialUserScripts: _userScripts(webDark),
-                        initialSettings: InAppWebViewSettings(
-                          javaScriptEnabled: true,
-                          domStorageEnabled: true,
-                          supportZoom: false,
-                          transparentBackground: true,
-                          useHybridComposition: false,
-                          supportMultipleWindows: true,
-                          javaScriptCanOpenWindowsAutomatically: true,
-                          androidWebProfile: webProfileNameFor(widget.device),
-                          // P3-7：桌面 UA 覆写实验开关（构造时应用，重开会话生效）。
-                          userAgent: desktopUaFor(ref.watch(uaDesktopProvider)),
-                        ),
-                        onCreateWindow: (controller, action) async =>
-                            _openAuthPopup(action),
-                        onRenderProcessGone: (_, detail) {
-                          debugPrint('[zr-resume] rendererGone detail=$detail');
-                          _rendererGone = true;
-                          if (!mounted) return;
-                          if (ref.read(appLifecycleProvider) ==
-                              AppLifecycleState.resumed) {
-                            _rendererGone = false;
-                            _manualReload();
-                          }
-                        },
-                        onWebViewCreated: (controller) {
-                          _controller = controller;
-                          if (kDebugMode) {
-                            // Android 专有调试开关：iOS 平台实现会抛
-                            // UnimplementedError，中断 onWebViewCreated 后续装配
-                            //（表现为会话页空白、URL 不加载）。
-                            if (PlatformCaps.isAndroid) {
-                              InAppWebViewController
-                                  .setWebContentsDebuggingEnabled(true);
-                            }
-                            debugPrint(
-                              '[zr-diag] webview created dev=${widget.device.id}',
-                            );
-                          }
-                          _rpcBridge = RpcBridge(
-                            deviceId: widget.device.id,
-                            dispatch: _dispatchServer!,
-                            onServiceState: (ready) => _reportServiceReadiness(
-                              ready
-                                  ? ServiceReadiness.ready
-                                  : ServiceReadiness.unavailable,
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          InAppWebView(
+                            initialUrlRequest: _freshRequest(),
+                            initialUserScripts: _userScripts(webDark),
+                            initialSettings: InAppWebViewSettings(
+                              javaScriptEnabled: true,
+                              domStorageEnabled: true,
+                              supportZoom: false,
+                              transparentBackground: true,
+                              underPageBackgroundColor: context.zt.bg,
+                              useHybridComposition: false,
+                              supportMultipleWindows: true,
+                              javaScriptCanOpenWindowsAutomatically: true,
+                              androidWebProfile: webProfileNameFor(
+                                widget.device,
+                              ),
+                              // P3-7：桌面 UA 覆写实验开关（构造时应用，重开会话生效）。
+                              userAgent: desktopUaFor(
+                                ref.watch(uaDesktopProvider),
+                              ),
                             ),
-                          );
-                          // P1-4：审批动作客户端注册（通知动作按钮回执）。
-                          ref
-                              .read(approvalCenterProvider.notifier)
-                              .attach(widget.device.id, _rpcBridge!);
-                          controller.addJavaScriptHandler(
-                            handlerName: 'zrEvents',
-                            callback: (args) {
-                              final body = args.isNotEmpty ? args.first : null;
-                              if (body is String) _onBridgeMessage(body);
-                              return null;
+                            onCreateWindow: (controller, action) async =>
+                                _openAuthPopup(action),
+                            onRenderProcessGone: (_, detail) {
+                              debugPrint(
+                                '[zr-resume] rendererGone detail=$detail',
+                              );
+                              _onRendererTerminated('renderer-gone');
                             },
-                          );
-                          controller.addJavaScriptHandler(
-                            handlerName: 'zrViewState',
-                            callback: (args) {
-                              final body = args.isNotEmpty ? args.first : null;
-                              if (body is String) _onViewStateSync(body);
-                              return null;
+                            onWebContentProcessDidTerminate: (_) {
+                              _onRendererTerminated('ios-web-process-terminated');
                             },
-                          );
-                          controller.addJavaScriptHandler(
-                            handlerName: 'zrWs',
-                            callback: (args) {
-                              final body = args.isNotEmpty ? args.first : null;
-                              if (body is String) _onWsEvent(body);
-                              return null;
+                            onWebViewCreated: (controller) {
+                              _controller = controller;
+                              if (kDebugMode) {
+                                // Android 专有调试开关：iOS 平台实现会抛
+                                // UnimplementedError，中断 onWebViewCreated 后续装配
+                                //（表现为会话页空白、URL 不加载）。
+                                if (PlatformCaps.isAndroid) {
+                                  InAppWebViewController
+                                      .setWebContentsDebuggingEnabled(true);
+                                }
+                                debugPrint(
+                                  '[zr-diag] webview created dev=${widget.device.id}',
+                                );
+                              }
+                              _rpcBridge = RpcBridge(
+                                deviceId: widget.device.id,
+                                dispatch: _dispatchServer!,
+                                onServiceState: (ready) =>
+                                    _reportServiceReadiness(
+                                      ready
+                                          ? ServiceReadiness.ready
+                                          : ServiceReadiness.unavailable,
+                                    ),
+                              );
+                              // P1-4：审批动作客户端注册（通知动作按钮回执）。
+                              ref
+                                  .read(approvalCenterProvider.notifier)
+                                  .attach(widget.device.id, _rpcBridge!);
+                              controller.addJavaScriptHandler(
+                                handlerName: 'zrEvents',
+                                callback: (args) {
+                                  final body = args.isNotEmpty
+                                      ? args.first
+                                      : null;
+                                  if (body is String) _onBridgeMessage(body);
+                                  return null;
+                                },
+                              );
+                              controller.addJavaScriptHandler(
+                                handlerName: 'zrViewState',
+                                callback: (args) {
+                                  final body = args.isNotEmpty
+                                      ? args.first
+                                      : null;
+                                  if (body is String) _onViewStateSync(body);
+                                  return null;
+                                },
+                              );
+                              controller.addJavaScriptHandler(
+                                handlerName: 'zrWs',
+                                callback: (args) {
+                                  final body = args.isNotEmpty
+                                      ? args.first
+                                      : null;
+                                  if (body is String) _onWsEvent(body);
+                                  return null;
+                                },
+                              );
+                              controller.addJavaScriptHandler(
+                                handlerName: 'zrSvcResult',
+                                callback: (args) {
+                                  final body = args.isNotEmpty
+                                      ? args.first
+                                      : null;
+                                  if (body is String) {
+                                    _rpcBridge?.onSvcResult(body);
+                                  }
+                                  return null;
+                                },
+                              );
+                              controller.addJavaScriptHandler(
+                                handlerName: 'zrBgSnapshot',
+                                callback: (args) {
+                                  final body = args.isNotEmpty
+                                      ? args.first
+                                      : null;
+                                  if (body is String) {
+                                    _onBackgroundSnapshot(body);
+                                  }
+                                  return null;
+                                },
+                              );
                             },
-                          );
-                          controller.addJavaScriptHandler(
-                            handlerName: 'zrSvcResult',
-                            callback: (args) {
-                              final body = args.isNotEmpty ? args.first : null;
-                              if (body is String) _rpcBridge?.onSvcResult(body);
-                              return null;
+                            onLoadStart: (_, _) {
+                              if (mounted) {
+                                _armVeil('page-load-start');
+                                setState(() {
+                                  _loading = true;
+                                  _errorShown = false;
+                                });
+                                _report(SessionStatus.loading);
+                                _automationNotifier?.reportSubscribed(
+                                  widget.device.id,
+                                  false,
+                                );
+                                _rpcBridge?.resetOffPeakProbe();
+                                _rpcBridge?.resetServiceResolution();
+                                _probeArmed = true;
+                                _readinessEpoch++;
+                                _readinessNotifier?.reset(widget.device.id);
+                              }
                             },
-                          );
-                          controller.addJavaScriptHandler(
-                            handlerName: 'zrBgSnapshot',
-                            callback: (args) {
-                              final body = args.isNotEmpty ? args.first : null;
-                              if (body is String) _onBackgroundSnapshot(body);
-                              return null;
+                            onLoadStop: (_, _) {
+                              if (mounted) {
+                                setState(() => _loading = false);
+                                _syncWebTheme(
+                                  Theme.of(context).brightness ==
+                                      Brightness.dark,
+                                );
+                                unawaited(_probeServiceReady());
+                                unawaited(_ensureHostWorkspacePath());
+                                if (_veil.visible) {
+                                  _scheduleVeilPhaseCheck();
+                                }
+                              }
                             },
-                          );
-                        },
-                        onLoadStart: (_, _) {
-                          if (mounted) {
-                            setState(() {
-                              _loading = true;
-                              _errorShown = false;
-                            });
-                            _report(SessionStatus.loading);
-                            _automationNotifier?.reportSubscribed(
-                              widget.device.id,
-                              false,
-                            );
-                            _rpcBridge?.resetOffPeakProbe();
-                            _rpcBridge?.resetServiceResolution();
-                            _probeArmed = true;
-                            _readinessEpoch++;
-                            _readinessNotifier?.reset(widget.device.id);
-                          }
-                        },
-                        onLoadStop: (_, _) {
-                          if (mounted) {
-                            setState(() => _loading = false);
-                            _syncWebTheme(
-                              Theme.of(context).brightness == Brightness.dark,
-                            );
-                            unawaited(_probeServiceReady());
-                            unawaited(_ensureHostWorkspacePath());
-                          }
-                        },
-                        onReceivedError: (controller, request, error) async {
-                          if (!mounted) return;
-                          if (!PageLoadPolicy.isMainDocFailure(
-                            request.isForMainFrame,
-                          )) {
-                            return;
-                          }
-                          setState(() => _loading = false);
-                          await _onLoadError();
-                        },
-                        onReceivedHttpError:
-                            (controller, request, errorResponse) async {
+                            onReceivedError: (controller, request, error) async {
                               if (!mounted) return;
-                              if (!PageLoadPolicy.isHttpFailure(
+                              if (!PageLoadPolicy.isMainDocFailure(
                                 request.isForMainFrame,
-                                errorResponse.statusCode,
                               )) {
                                 return;
                               }
                               setState(() => _loading = false);
                               await _onLoadError();
                             },
+                            onReceivedHttpError:
+                                (controller, request, errorResponse) async {
+                                  if (!mounted) return;
+                                  if (!PageLoadPolicy.isHttpFailure(
+                                    request.isForMainFrame,
+                                    errorResponse.statusCode,
+                                  )) {
+                                    return;
+                                  }
+                                  setState(() => _loading = false);
+                                  await _onLoadError();
+                                },
+                          ),
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              ignoring: !_veil.visible,
+                              child: AnimatedOpacity(
+                                opacity: _veil.visible ? 1.0 : 0.0,
+                                duration: ZrMotion.duration(200),
+                                curve: ZrMotion.curve,
+                                child: _ReconnectVeilOverlay(
+                                  snapshot: _veilSnapshot,
+                                  hint: l10n.reconnectingOverlayHint,
+                                  dismissTooltip:
+                                      l10n.reconnectingOverlayDismiss,
+                                  onDismiss: _dismissVeil,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ReconnectVeilOverlay extends StatelessWidget {
+  const _ReconnectVeilOverlay({
+    required this.snapshot,
+    required this.hint,
+    required this.dismissTooltip,
+    required this.onDismiss,
+  });
+
+  final Uint8List? snapshot;
+  final String hint;
+  final String dismissTooltip;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final zt = context.zt;
+    final bytes = snapshot;
+    return ColoredBox(
+      color: zt.bg,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (bytes != null && bytes.isNotEmpty)
+            Image.memory(
+              bytes,
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
+              gaplessPlayback: true,
+            ),
+          Align(
+            alignment: Alignment.topCenter,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Tooltip(
+                message: dismissTooltip,
+                child: Material(
+                  color: zt.surfaceHi.withValues(alpha: 0.92),
+                  elevation: 2,
+                  shape: StadiumBorder(
+                    side: BorderSide(color: zt.hairline, width: 0.8),
+                  ),
+                  child: InkWell(
+                    key: const Key('reconnect-veil-pill'),
+                    customBorder: const StadiumBorder(),
+                    onTap: onDismiss,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.8,
+                              color: zt.accent,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            hint,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: zt.textHi,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -26,4 +26,31 @@ import UserNotifications
 }
 
 class SceneDelegate: FlutterSceneDelegate {
+  private var bgKeepAliveTask: UIBackgroundTaskIdentifier = .invalid
+
+  override func sceneDidEnterBackground(_ scene: UIScene) {
+    super.sceneDidEnterBackground(scene)
+    beginKeepAliveTask()
+  }
+
+  override func sceneWillEnterForeground(_ scene: UIScene) {
+    endKeepAliveTask()
+    super.sceneWillEnterForeground(scene)
+  }
+
+  private func beginKeepAliveTask() {
+    endKeepAliveTask()
+    bgKeepAliveTask = UIApplication.shared.beginBackgroundTask(
+      withName: "lremote.ws.keepalive"
+    ) { [weak self] in
+      self?.endKeepAliveTask()
+    }
+  }
+
+  private func endKeepAliveTask() {
+    guard bgKeepAliveTask != .invalid else { return }
+    let task = bgKeepAliveTask
+    bgKeepAliveTask = .invalid
+    UIApplication.shared.endBackgroundTask(task)
+  }
 }

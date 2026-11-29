@@ -14,29 +14,35 @@ void main() {
   });
 
   group('seedScript', () {
-    test('DOCUMENT_START 播种：storage 键值 jsonEncode 字面量 + IIFE 包裹', () {
+    test('DOCUMENT_START 播种：同步写 lcode-theme 与兼容旧键 zcode-theme', () {
       final s = WebTheme.seedScript(true);
-      expect(
-        s,
-        contains(
-          'localStorage.setItem(${jsonEncode(WebTheme.storageKey)},'
-          '${jsonEncode('zai-dark')})',
-        ),
-      );
+      expect(WebTheme.storageKey, 'lcode-theme');
+      expect(WebTheme.legacyStorageKey, 'zcode-theme');
+      expect(s, contains('localStorage.setItem("lcode-theme",v)'));
+      expect(s, contains('localStorage.setItem("zcode-theme",v)'));
+      expect(s, contains(jsonEncode('zai-dark')));
+      expect(s, contains('data-lcode-bootstrap-theme'));
+      expect(s, contains('data-lcode-browser-theme-surface'));
       expect(s.startsWith('(function(){'), isTrue);
       expect(s.endsWith('})()'), isTrue);
       expect(s, contains('catch'));
     });
 
-    test('浅色播种 zai-light', () {
-      expect(WebTheme.seedScript(false), contains(jsonEncode('zai-light')));
+    test('浅色播种 zai-light 与 light surface', () {
+      final s = WebTheme.seedScript(false);
+      expect(s, contains(jsonEncode('zai-light')));
+      expect(s, contains(jsonEncode('light')));
     });
   });
 
   group('applyScript', () {
-    test('深色：d=true + 三类 toggle（dark/theme-zai-dark/theme-zai-light）', () {
+    test('深色：d=true + 主题属性与三类 toggle', () {
       final s = WebTheme.applyScript(true);
       expect(s, contains('var d=true;'));
+      expect(s, contains('localStorage.setItem("lcode-theme",v)'));
+      expect(s, contains('localStorage.setItem("zcode-theme",v)'));
+      expect(s, contains('data-lcode-bootstrap-theme'));
+      expect(s, contains('data-lcode-browser-theme-surface'));
       expect(s, contains('el.classList.toggle("dark",d)'));
       expect(s, contains('el.classList.toggle("theme-zai-dark",d)'));
       expect(s, contains('el.classList.toggle("theme-zai-light",!d)'));

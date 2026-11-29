@@ -167,6 +167,49 @@ abstract final class EventObserver {
     window.EventSource = Wrapped;
   }
   var OrigWS = window.WebSocket;
+  var zrDataWs = null;
+  var zrIsDataWs = function(u) {
+    try {
+      var s = String(u || '');
+      var q = s.indexOf('?');
+      if (q >= 0) s = s.substring(0, q);
+      var h = s.indexOf('#');
+      if (h >= 0) s = s.substring(0, h);
+      var proto = s.indexOf('://');
+      var path = s;
+      if (proto >= 0) {
+        var slash = s.indexOf('/', proto + 3);
+        path = slash >= 0 ? s.substring(slash) : '';
+      }
+      return path === '/ws' || path.indexOf('/ws/remote/') === 0;
+    } catch (e) { return false; }
+  };
+  window.__zrPingDataWs = function() {
+    try {
+      if (zrDataWs && zrDataWs.readyState === 1) {
+        zrDataWs.send('{"type":"ping"}');
+        return 'sent';
+      }
+    } catch (e) {}
+    return 'idle';
+  };
+  window.__zrPagePhase = function() {
+    try {
+      var root = document.getElementById('root');
+      if (!root || !root.children || root.children.length === 0) return 'boot';
+      if (document.querySelector('.lcode-boot-loading')) return 'boot';
+      if (document.querySelector('[data-testid="root-startup-loading"]')) return 'boot';
+      var title = String(document.title || '');
+      if (title === 'LCode 远程配对' || title === 'LCode Remote Pairing') {
+        if (document.querySelector('.bg-destructive')) return 'failed';
+        return 'pairing';
+      }
+      if (title === 'LCode - Web' && document.querySelector('.bg-destructive')) {
+        return 'failed';
+      }
+      return 'workspace';
+    } catch (e) { return 'boot'; }
+  };
   if (OrigWS) {
     var wsSend = function(event) {
       post('zrWs', event);
@@ -177,16 +220,24 @@ abstract final class EventObserver {
           : new OrigWS(url, protocols);
       try {
         var urlStr = (url && url.href) ? url.href : String(url);
+        var isData = zrIsDataWs(urlStr);
+        var dataReported = false;
         ws.addEventListener('open', function() {
+          if (isData) zrDataWs = ws;
           wsSend(JSON.stringify({s: 'open', u: urlStr}));
         });
         ws.addEventListener('close', function(ev) {
+          if (zrDataWs === ws) zrDataWs = null;
           wsSend(JSON.stringify({s: 'closed', u: urlStr, c: ev && ev.code, r: (ev && ev.reason) || ''}));
         });
         ws.addEventListener('message', function(ev) {
           try { zrPollRevive(); } catch (e9) {}
           try {
             var d = ev.data;
+            if (isData && !dataReported && typeof d !== 'string') {
+              dataReported = true;
+              wsSend(JSON.stringify({s: 'data', u: urlStr}));
+            }
             if (typeof d === 'string') {
               sendWithDecode(d);
             } else if (d && typeof d.size === 'number') {

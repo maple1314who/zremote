@@ -37,6 +37,8 @@ class RelayLedPolicy {
     if (root is! Map) return null;
     switch (root['type']) {
       case 'data':
+      case 'bridge.open':
+      case 'pong':
         return SessionStatus.live;
       case 'error':
         final code = '${root['code'] ?? ''}';
@@ -76,6 +78,8 @@ class RelayLedPolicy {
     switch (event['s']) {
       case 'open':
         return SessionStatus.loading;
+      case 'data':
+        return SessionStatus.live;
       case 'closed':
         final code = event['c'];
         if (code is int) {

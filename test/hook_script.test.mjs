@@ -136,11 +136,16 @@ const setTimeoutImpl = (fn) => {
 };
 fetchScript.push({ reject: new Error('first boot') });
 
+let mockRootChildren = [{}];
+const mockSelectors = new Set();
+
 const sandbox = {
   window: fakeWindow,
   document: {
+    title: 'LCode',
     querySelectorAll: () => (domBroken ? [] : domEls),
-    getElementById: () => null,
+    querySelector: (sel) => (mockSelectors.has(sel) ? {} : null),
+    getElementById: (id) => (id === 'root' ? { children: mockRootChildren } : null),
     createElement: () => ({ style: {}, id: '', src: '' }),
     body: { appendChild() {} },
     head: { appendChild() {} },
@@ -441,4 +446,58 @@ assert.equal(
 );
 assert.equal(JSON.parse(callsNamed('zrSvcResult').at(-1).body).i, 55);
 
-console.log('hookScript 语义测试全部通过（21 场景）');
+const pairWs = new sandbox.window.WebSocket('wss://code.lemon.vin/ws/pair?roomId=r1&auth=cap');
+pairWs.open();
+assert.equal(sandbox.window.__zrPingDataWs(), 'idle', '配对套接字不应被当作数据套接字 ping');
+
+const dataWs = new sandbox.window.WebSocket('wss://code.lemon.vin/ws?roomId=r1&auth=cred');
+dataWs.open();
+assert.equal(sandbox.window.__zrPingDataWs(), 'sent');
+assert.equal(dataWs.lastSent, '{"type":"ping"}');
+
+const wsCallsBeforeBin = callsNamed('zrWs').length;
+dataWs.message(new Uint8Array([1, 2, 3]).buffer);
+dataWs.message(new Uint8Array([4, 5, 6]).buffer);
+const newWsEvents = callsNamed('zrWs')
+  .slice(wsCallsBeforeBin)
+  .map((c) => JSON.parse(c.body));
+const dataEvents = newWsEvents.filter((e) => e.s === 'data');
+assert.equal(dataEvents.length, 1, '同一连接二进制业务帧只节流上报一次 data 事件');
+assert.equal(dataEvents[0].u, 'wss://code.lemon.vin/ws?roomId=r1&auth=cred');
+
+dataWs.close();
+assert.equal(sandbox.window.__zrPingDataWs(), 'idle', '数据套接字关闭后 __zrPingDataWs 回到 idle');
+
+mockRootChildren = [];
+mockSelectors.clear();
+sandbox.document.title = 'LCode';
+assert.equal(sandbox.window.__zrPagePhase(), 'boot');
+
+mockRootChildren = [{}];
+mockSelectors.add('.lcode-boot-loading');
+assert.equal(sandbox.window.__zrPagePhase(), 'boot');
+
+mockSelectors.clear();
+mockSelectors.add('[data-testid="root-startup-loading"]');
+assert.equal(sandbox.window.__zrPagePhase(), 'boot');
+
+mockSelectors.clear();
+sandbox.document.title = 'LCode 远程配对';
+assert.equal(sandbox.window.__zrPagePhase(), 'pairing');
+
+mockSelectors.add('.bg-destructive');
+assert.equal(sandbox.window.__zrPagePhase(), 'failed');
+
+mockSelectors.clear();
+sandbox.document.title = 'LCode Remote Pairing';
+assert.equal(sandbox.window.__zrPagePhase(), 'pairing');
+
+sandbox.document.title = 'LCode - Web';
+mockSelectors.add('.bg-destructive');
+assert.equal(sandbox.window.__zrPagePhase(), 'failed');
+
+mockSelectors.clear();
+sandbox.document.title = 'LCode';
+assert.equal(sandbox.window.__zrPagePhase(), 'workspace');
+
+console.log('hookScript 语义测试全部通过（24 场景）');

@@ -3760,5 +3760,13 @@
   "devicesNoAccount": "No accounts yet. Sign in and save an account first.",
   "@devicesNoAccount": {
     "description": "从账户添加设备时账号库为空"
+  },
+  "reconnectingOverlayHint": "Reconnecting…",
+  "@reconnectingOverlayHint": {
+    "description": "Lightweight top pill label shown over the frozen snapshot while reconnecting"
+  },
+  "reconnectingOverlayDismiss": "Show underlying page",
+  "@reconnectingOverlayDismiss": {
+    "description": "Tooltip for dismissing the reconnecting veil overlay"
   }
 }

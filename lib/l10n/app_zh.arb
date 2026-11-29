@@ -4511,5 +4511,13 @@
   "devicesNoAccount": "账号库为空，请先登录并保存账号",
   "@devicesNoAccount": {
     "description": "从账户添加设备时账号库为空"
+  },
+  "reconnectingOverlayHint": "正在恢复连接…",
+  "@reconnectingOverlayHint": {
+    "description": "重连冻结帧遮罩顶部的轻量状态提示"
+  },
+  "reconnectingOverlayDismiss": "显示原页面",
+  "@reconnectingOverlayDismiss": {
+    "description": "点击重连遮罩提示条关闭遮罩、查看底层页面的无障碍与提示文案"
   }
 }

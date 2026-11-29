@@ -20,6 +20,9 @@ void main() {
     expect(script.contains('__zrProbe'), isTrue);
     expect(script.contains('zrProbeRun'), isTrue);
     expect(script.contains("method !== 'dump'"), isTrue);
+    expect(script.contains('window.__zrPingDataWs'), isTrue);
+    expect(script.contains('window.__zrPagePhase'), isTrue);
+    expect(script.contains('zrIsDataWs'), isTrue);
   });
 
   test('JS 体内零 // 序列（:// 除外）', () {
