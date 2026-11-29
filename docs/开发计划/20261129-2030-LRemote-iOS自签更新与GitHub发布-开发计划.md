@@ -1,6 +1,6 @@
 # LRemote iOS 自签更新与 GitHub 发布 — 开发计划
 
-> **状态：实施中（2026-11-29）**
+> **状态：已完成（2026-11-29 收口）**
 > 范围：只改 `zremote` 仓；`LemonCode-main` 只读。
 
 ## 背景与目标
@@ -74,4 +74,8 @@
 
 ## 实施记录
 
-- 2026-11-29：更新检查/IPA 解析、更新面板、启动自动检查、AltStore 源与 workflow、测试与文档落地；待发布收口后回填全量读数与提交哈希。
+- 2026-11-29：更新检查/IPA 解析、更新面板、启动自动检查、AltStore 源与 workflow、测试与文档落地。
+- 2026-11-29 收口：本地 `flutter test` 843 通过；`flutter analyze` 0 error / 0 warning（本机 3.50.1 的 65 条 `material.dart` 弃用 info 不计入）。CI main `78ee33c` 的 ci / ios / ohos / build-all / pages 全部 success。
+- 提交：`0900e59`（品牌/图标/0.0.1 + iOS 更新链路）、`6e1a587`（CHANGELOG 回填）、`78ee33c`（iOS 更新面板用例平台覆盖复位）、`d7f2cb0`（AltStore 源刷新，workflow 自动提交）。
+- 发布：`v0.0.1` → <https://github.com/maple1314who/zremote/releases/tag/v0.0.1>；已上传 `LRemote-v0.0.1-ios-unsigned.ipa`（10,989,324 B，未签名）、`LRemote-v0.0.1-ohos.hap`（13,339,035 B）；`LRemote-v0.0.1-android.apk`（约 74 MB）补传中。
+- 更新源：`altstore-source` run `46262505775` success；<https://maple1314who.github.io/zremote/update/altstore.json> 已含 `0.0.1`（downloadURL 指向 IPA，size 10,989,324，sha256 齐全）。
