@@ -20,7 +20,16 @@
       "iconURL": "https://maple1314who.github.io/zremote/update/icon.png",
       "tintColor": "#F4512C",
       "category": "utilities",
-      "versions": []
+      "versions": [
+        {
+          "version": "0.0.1",
+          "date": "2026-11-29T12:29:10Z",
+          "localizedDescription": "# LRemote v0.0.1\n\n首个 LRemote 版本（LCode 桌面端远控伴侣）。\n\n## iOS（自签）\n- `LRemote-v0.0.1-ios-unsigned.ipa` 为**未签名包**。请用你自己的 Apple ID 在 AltStore / SideStore / 其他签名工具中重签安装。\n- **自动更新源**：`https://maple1314who.github.io/zremote/update/altstore.json`\n  在 AltStore / SideStore 的 Sources 中添加一次；之后新版本会出现在更新列表，重签更新，不再需要电脑传包。\n\n## Android\n- `LRemote-v0.0.1-android.apk`（debug 签名，仅侧载测试；Android 更新暂走 APK 下载）。\n\n## HarmonyOS\n- `LRemote-v0.0.1-ohos.hap`（未签名，需要华为签名后安装）。",
+          "downloadURL": "https://github.com/maple1314who/zremote/releases/download/v0.0.1/LRemote-v0.0.1-ios-unsigned.ipa",
+          "size": 10989324,
+          "sha256": "117c36f656727ef3fed264115c52a1fee25c4c4ae6602bb94e197a9033754983"
+        }
+      ]
     }
   ]
 }
