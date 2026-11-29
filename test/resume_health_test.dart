@@ -255,13 +255,13 @@ void main() {
       expect(w.graceArmed, isFalse);
     });
 
-    test('写通道探测失败：页面仍可执行 JS 时不重载（交给网页自身重连）', () {
+    test('回前台判不健康：页面仍可执行 JS 时不重载（两条路径同口径）', () {
       expect(
-        ResumeHealthPolicy.shouldReloadAfterWriteDead(pageAlive: true),
+        ResumeHealthPolicy.shouldReloadForDeadPage(pageAlive: true),
         isFalse,
       );
       expect(
-        ResumeHealthPolicy.shouldReloadAfterWriteDead(pageAlive: false),
+        ResumeHealthPolicy.shouldReloadForDeadPage(pageAlive: false),
         isTrue,
       );
     });

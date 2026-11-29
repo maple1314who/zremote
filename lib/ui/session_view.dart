@@ -258,7 +258,8 @@ class _SessionViewState extends ConsumerState<SessionView> {
             'healthy=$healthy',
           );
           if (!healthy) {
-            _manualReload('resume-grace-expired');
+            // 与写通道探测失败同口径：页面还活着就不重载。
+            unawaited(_reloadIfPageDead('resume-grace-expired'));
           } else if (!_resumeProbeInFlight) {
             unawaited(_verifyWritePath());
           }
@@ -293,15 +294,23 @@ class _SessionViewState extends ConsumerState<SessionView> {
   }
 
   Future<void> _reloadOnWriteDead(int seq) async {
-    if (!mounted || seq != _resumeProbeSeq || _loading) return;
-    // 写通道探测依赖注入钩子发现宿主服务；钩子未就绪时会把「活着的页面」误判为断连。
-    // 页面仍能执行 JS 就不整页重载，交给网页客户端自己的重连，避免回前台白屏/重连动画。
+    if (!mounted || seq != _resumeProbeSeq) return;
+    await _reloadIfPageDead('resume-write-dead');
+  }
+
+  /// 回前台判定「不健康」时的统一处置。
+  ///
+  /// 判活依赖注入钩子发现宿主服务，钩子未就绪时会把「活着的页面」误判为断连；
+  /// 页面仍能执行 JS 就不整页重载，交给网页客户端自己的重连，避免回前台白屏/
+  /// 重连动画。只有页面真的无响应才重载。写通道探测失败与宽限期到期共用本条。
+  Future<void> _reloadIfPageDead(String via) async {
+    if (!mounted || _loading) return;
     final pageAlive = await _pageStillAlive();
-    if (!ResumeHealthPolicy.shouldReloadAfterWriteDead(pageAlive: pageAlive)) {
-      debugPrint('[zr-resume] write-path dead but page alive -> skip reload');
+    if (!ResumeHealthPolicy.shouldReloadForDeadPage(pageAlive: pageAlive)) {
+      debugPrint('[zr-resume] $via but page alive -> skip reload');
       return;
     }
-    _manualReload('resume-write-dead');
+    _manualReload(via);
     ref.read(resumeReloadEpochProvider.notifier).bump();
   }
 

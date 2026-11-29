@@ -36,13 +36,14 @@ abstract final class ResumeHealthPolicy {
     return healthy ? ResumeHealthAction.ok : ResumeHealthAction.graceThenReload;
   }
 
-  /// 写通道探测失败后的处置。
+  /// 回前台健康检查判定「不健康」时的处置。
   ///
-  /// 探测走注入钩子发现宿主服务，钩子未就绪时会把「活着的页面」误判为断连；
+  /// 判活走注入钩子发现宿主服务，钩子未就绪时会把「活着的页面」误判为断连；
   /// 页面仍能执行 JS 就不整页重载，交给网页客户端自行重连，避免回前台时
   /// 白屏/重连动画。只有页面真的无响应才重载。
-  static bool shouldReloadAfterWriteDead({required bool pageAlive}) =>
-      !pageAlive;
+  ///
+  /// 两条恢复路径共用本判定：后台 <90s 的写通道探测失败、≥90s 的宽限期到期。
+  static bool shouldReloadForDeadPage({required bool pageAlive}) => !pageAlive;
 }
 
 enum ResumeSignal {
