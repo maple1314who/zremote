@@ -45,7 +45,7 @@
 
 - **版本号升到 0.0.2**：`pubspec 0.0.2+2`，鸿蒙 `versionCode 2 / versionName 0.0.2`（`e00e9d3`）
 - **版本号升到 0.0.3**：`pubspec 0.0.3+3`，鸿蒙 `versionCode 3 / versionName 0.0.3`（`fed689d`）
-- **版本号升到 0.0.4**：`pubspec 0.0.4+4`，鸿蒙 `versionCode 4 / versionName 0.0.4`（哈希待回填）
+- **版本号升到 0.0.4**：`pubspec 0.0.4+4`，鸿蒙 `versionCode 4 / versionName 0.0.4`（`9427edf`）
 
 ## [2.3.0] - 2026-11-18
 
