@@ -3768,5 +3768,99 @@
   "reconnectingOverlayDismiss": "Show underlying page",
   "@reconnectingOverlayDismiss": {
     "description": "Tooltip for dismissing the reconnecting veil overlay"
+  },
+  "sectionNetworkProxy": "Network proxy",
+  "@sectionNetworkProxy": {
+    "description": "Settings section: network proxy"
+  },
+  "settingsDeviceProxy": "Device proxy",
+  "@settingsDeviceProxy": {
+    "description": "Settings entry: per-device proxy"
+  },
+  "settingsDeviceProxySub": "Set a dedicated proxy for a device",
+  "@settingsDeviceProxySub": {
+    "description": "Settings entry subtitle when no proxy is configured"
+  },
+  "settingsDeviceProxyConfigured": "{count} devices configured",
+  "@settingsDeviceProxyConfigured": {
+    "description": "Settings entry subtitle with configured device count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deviceProxyTitle": "Device proxy",
+  "@deviceProxyTitle": {
+    "description": "Device proxy page title"
+  },
+  "deviceProxyIntro": "Assign a dedicated proxy server to a bound device; only that device's remote session uses it.",
+  "@deviceProxyIntro": {
+    "description": "Device proxy page intro"
+  },
+  "deviceProxyUnsupported": "WebView proxy isn't supported on this platform. Android requires a system WebView with proxy support; iOS requires 17 or later.",
+  "@deviceProxyUnsupported": {
+    "description": "Banner when the platform has no WebView proxy support"
+  },
+  "deviceProxyDevices": "Bound devices ({count})",
+  "@deviceProxyDevices": {
+    "description": "Device proxy page: device count section title",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deviceProxyNoDevices": "No bound devices yet. Import a device to configure its proxy here.",
+  "@deviceProxyNoDevices": {
+    "description": "Device proxy page: empty state"
+  },
+  "deviceProxyDirect": "Direct (no proxy)",
+  "@deviceProxyDirect": {
+    "description": "Device proxy page: device has no proxy"
+  },
+  "deviceProxyInvalidStored": "Invalid proxy address; please set it again",
+  "@deviceProxyInvalidStored": {
+    "description": "Device proxy page: stored proxy cannot be parsed"
+  },
+  "deviceProxyFieldLabel": "Proxy address",
+  "@deviceProxyFieldLabel": {
+    "description": "Proxy edit dialog: field label"
+  },
+  "deviceProxyFieldHint": "HTTP / HTTPS / SOCKS5; host:port or scheme://host:port. Username/password auth isn't supported yet.",
+  "@deviceProxyFieldHint": {
+    "description": "Proxy edit dialog: format hint"
+  },
+  "deviceProxyInvalid": "Invalid proxy address",
+  "@deviceProxyInvalid": {
+    "description": "Proxy address validation error"
+  },
+  "deviceProxyClear": "Clear proxy",
+  "@deviceProxyClear": {
+    "description": "Proxy edit dialog: clear action"
+  },
+  "deviceProxySave": "Save",
+  "@deviceProxySave": {
+    "description": "Proxy edit dialog: save action"
+  },
+  "deviceProxySaved": "Proxy saved; reloading the session",
+  "@deviceProxySaved": {
+    "description": "Toast after saving a proxy"
+  },
+  "deviceProxyCleared": "Proxy cleared; reloading the session",
+  "@deviceProxyCleared": {
+    "description": "Toast after clearing a proxy"
+  },
+  "deviceProxySavedUnsupported": "Proxy saved, but WebView proxy isn't supported on this platform",
+  "@deviceProxySavedUnsupported": {
+    "description": "Toast when saving on an unsupported platform"
+  },
+  "deviceProxyApplyFailed": "Proxy saved, but applying it failed. Reopen the session or restart the app and try again.",
+  "@deviceProxyApplyFailed": {
+    "description": "Toast when applying the proxy failed"
+  },
+  "deviceProxyFootnote": "The proxy only applies to the corresponding device's remote pages. Android's system WebView supports one proxy server at a time, so with different servers configured the active session wins; iOS 17+ can apply different proxies per domain.",
+  "@deviceProxyFootnote": {
+    "description": "Device proxy page footnote: platform differences"
   }
 }

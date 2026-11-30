@@ -10,6 +10,7 @@ import '../models/notification_prefs.dart';
 import '../services/approval_router.dart';
 import '../services/deep_link.dart';
 import '../services/device_import.dart';
+import '../services/device_proxy.dart';
 import '../services/link_builder.dart';
 import '../services/notifier.dart';
 import '../services/task_actions.dart';
@@ -18,6 +19,7 @@ import '../state/approval_center.dart';
 import '../state/event_feed.dart';
 import '../state/keepalive.dart';
 import '../state/notification_prefs.dart';
+import '../state/proxy.dart';
 import '../state/session_index.dart';
 import '../state/session_pool.dart';
 import '../state/session_status.dart';
@@ -249,9 +251,20 @@ class _AppShellState extends ConsumerState<AppShell> {
 
     ref.listen(activeTabProvider, (_, next) {
       final list = ref.read(deviceListProvider);
-      if (next < list.length) {
-        ref.read(eventFeedProvider.notifier).clear(list[next].id);
+      final activeId = next < list.length ? list[next].id : null;
+      if (activeId != null) {
+        ref.read(eventFeedProvider.notifier).clear(activeId);
       }
+      // Android 的 WebView 代理是进程级覆盖：多台设备配置了不同代理服务器
+      // 时，切设备要重算生效组；代理确实变化时重载新会话才会走新链路。
+      unawaited(
+        DeviceProxyService.instance
+            .sync(list, activeDeviceId: activeId)
+            .then((result) {
+              if (!mounted || !result.applied || activeId == null) return;
+              ref.read(proxyReloadRequestProvider.notifier).request(activeId);
+            }),
+      );
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {

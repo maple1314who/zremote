@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/device.dart';
+import '../services/device_proxy.dart';
 import '../services/device_store.dart';
 import 'behavior.dart';
 
@@ -15,12 +16,17 @@ class DeviceListNotifier extends Notifier<List<RemoteDevice>> {
   }
 
   Future<void> _load() async {
-    state = await DeviceStore.instance.loadAll();
+    final devices = await DeviceStore.instance.loadAll();
+    // 先下发代理再发布列表：会话页在列表更新后才创建 WebView。
+    await _syncProxy(devices);
+    state = devices;
   }
 
   Future<void> add(RemoteDevice device) async {
+    final next = [...state, device];
     await DeviceStore.instance.add(device);
-    state = [...state, device];
+    await _syncProxy(next);
+    state = next;
   }
 
   Future<void> rename(String id, String label) async {
@@ -143,7 +149,9 @@ class DeviceListNotifier extends Notifier<List<RemoteDevice>> {
 
   Future<void> remove(String id) async {
     await DeviceStore.instance.remove(id);
-    state = state.where((d) => d.id != id).toList();
+    final next = state.where((d) => d.id != id).toList();
+    await _syncProxy(next);
+    state = next;
   }
 
   Future<void> reorder(int oldIndex, int newIndex) async {
@@ -180,20 +188,93 @@ class DeviceListNotifier extends Notifier<List<RemoteDevice>> {
       }
     }
     if (target == null) return;
+    // 换链接只更新连接信息，本机偏好（含代理）必须保留。
+    final proxy = target.params[kDeviceProxyParamKey];
     final updated = RemoteDevice(
       id: target.id,
       baseUrl: parsed.baseUrl,
       roomId: parsed.roomId,
       capability: parsed.capability,
-      params: parsed.params,
+      params: <String, String>{
+        ...parsed.params,
+        if (proxy != null && proxy.isNotEmpty) kDeviceProxyParamKey: proxy,
+      },
       label: target.label.isNotEmpty ? target.label : parsed.label,
       createdAt: target.createdAt,
     );
     await DeviceStore.instance.update(updated);
-    state = [
+    final next = [
       for (final d in state)
         if (d.id == id) updated else d,
     ];
+    // baseUrl 可能变化，代理的域名匹配需要重算。
+    await _syncProxy(next);
+    state = next;
+  }
+
+  /// 设置/清除单个设备的代理（空串 = 直连）。地址非法返回 null。
+  Future<ProxySyncResult?> setProxy(String id, String raw) async {
+    final text = raw.trim();
+    final endpoint = text.isEmpty ? null : ProxyEndpoint.tryParse(text);
+    if (text.isNotEmpty && endpoint == null) return null;
+
+    RemoteDevice? target;
+    for (final d in state) {
+      if (d.id == id) {
+        target = d;
+        break;
+      }
+    }
+    if (target == null) return null;
+
+    final params = Map<String, String>.of(target.params);
+    if (endpoint == null) {
+      params.remove(kDeviceProxyParamKey);
+    } else {
+      params[kDeviceProxyParamKey] = endpoint.url;
+    }
+    final updated = RemoteDevice(
+      id: target.id,
+      baseUrl: target.baseUrl,
+      roomId: target.roomId,
+      capability: target.capability,
+      params: params,
+      label: target.label,
+      createdAt: target.createdAt,
+      unsupported: target.unsupported,
+    );
+    await DeviceStore.instance.update(updated);
+    final next = [
+      for (final d in state)
+        if (d.id == id) updated else d,
+    ];
+    // 先下发代理再发布列表：SessionView 的 didUpdateWidget 因 params 变化
+    // 触发重载，重载时系统代理已生效。
+    final result = await _syncProxy(next);
+    state = next;
+    return result;
+  }
+
+  /// 下发代理配置；失败只记日志，不阻断设备列表更新。
+  Future<ProxySyncResult> _syncProxy(
+    List<RemoteDevice> devices, {
+    String? activeDeviceId,
+  }) async {
+    final activeId = activeDeviceId ?? _activeDeviceIdOf(devices);
+    try {
+      return await DeviceProxyService.instance.sync(
+        devices,
+        activeDeviceId: activeId,
+      );
+    } catch (e) {
+      debugPrint('[device-proxy] sync failed: $e');
+      return const ProxySyncResult(supported: false, applied: false);
+    }
+  }
+
+  String? _activeDeviceIdOf(List<RemoteDevice> devices) {
+    final index = ref.read(activeTabProvider);
+    return index >= 0 && index < devices.length ? devices[index].id : null;
   }
 }
 

@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "cn.song.zremote",
     "vendor": "LRemote",
-    "versionCode": 2,
-    "versionName": "0.0.2",
+    "versionCode": 3,
+    "versionName": "0.0.3",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

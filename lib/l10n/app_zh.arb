@@ -4519,5 +4519,99 @@
   "reconnectingOverlayDismiss": "显示原页面",
   "@reconnectingOverlayDismiss": {
     "description": "点击重连遮罩提示条关闭遮罩、查看底层页面的无障碍与提示文案"
+  },
+  "sectionNetworkProxy": "网络代理",
+  "@sectionNetworkProxy": {
+    "description": "设置页分组：网络代理"
+  },
+  "settingsDeviceProxy": "设备代理",
+  "@settingsDeviceProxy": {
+    "description": "设置页入口：每设备代理"
+  },
+  "settingsDeviceProxySub": "为单个设备配置专属代理",
+  "@settingsDeviceProxySub": {
+    "description": "未配置代理时的设置页入口副标题"
+  },
+  "settingsDeviceProxyConfigured": "已为 {count} 台设备配置",
+  "@settingsDeviceProxyConfigured": {
+    "description": "设置页入口副标题：已配置代理的设备数量",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deviceProxyTitle": "设备代理",
+  "@deviceProxyTitle": {
+    "description": "设备代理页标题"
+  },
+  "deviceProxyIntro": "可为每个绑定的设备单独指定代理服务器，仅该设备的远程会话走代理。",
+  "@deviceProxyIntro": {
+    "description": "设备代理页说明"
+  },
+  "deviceProxyUnsupported": "当前平台不支持 WebView 代理：Android 需要系统 WebView 支持，iOS 需要 17 及以上版本。",
+  "@deviceProxyUnsupported": {
+    "description": "平台不支持 WebView 代理时的提示"
+  },
+  "deviceProxyDevices": "已绑定设备（{count}）",
+  "@deviceProxyDevices": {
+    "description": "设备代理页：设备数量分组标题",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deviceProxyNoDevices": "还没有绑定设备。导入设备后可在这里配置代理。",
+  "@deviceProxyNoDevices": {
+    "description": "设备代理页：无设备空态"
+  },
+  "deviceProxyDirect": "直连（未配置代理）",
+  "@deviceProxyDirect": {
+    "description": "设备代理页：设备未配置代理"
+  },
+  "deviceProxyInvalidStored": "代理地址无效，请重新设置",
+  "@deviceProxyInvalidStored": {
+    "description": "设备代理页：已保存的代理地址无法解析"
+  },
+  "deviceProxyFieldLabel": "代理地址",
+  "@deviceProxyFieldLabel": {
+    "description": "代理编辑弹窗：输入框标签"
+  },
+  "deviceProxyFieldHint": "支持 HTTP / HTTPS / SOCKS5，格式 host:port 或 scheme://host:port；暂不支持用户名密码。",
+  "@deviceProxyFieldHint": {
+    "description": "代理编辑弹窗：输入格式提示"
+  },
+  "deviceProxyInvalid": "代理地址格式不正确",
+  "@deviceProxyInvalid": {
+    "description": "代理地址校验失败"
+  },
+  "deviceProxyClear": "清除代理",
+  "@deviceProxyClear": {
+    "description": "代理编辑弹窗：清除按钮"
+  },
+  "deviceProxySave": "保存",
+  "@deviceProxySave": {
+    "description": "代理编辑弹窗：保存按钮"
+  },
+  "deviceProxySaved": "代理已保存，正在重载会话",
+  "@deviceProxySaved": {
+    "description": "代理保存成功后的提示"
+  },
+  "deviceProxyCleared": "代理已清除，正在重载会话",
+  "@deviceProxyCleared": {
+    "description": "代理清除成功后的提示"
+  },
+  "deviceProxySavedUnsupported": "代理已保存，但当前平台不支持 WebView 代理",
+  "@deviceProxySavedUnsupported": {
+    "description": "保存成功但平台不支持代理时的提示"
+  },
+  "deviceProxyApplyFailed": "代理已保存，但应用失败，请重开会话或重启 App 后再试",
+  "@deviceProxyApplyFailed": {
+    "description": "代理下发失败时的提示"
+  },
+  "deviceProxyFootnote": "代理只作用于对应设备的远程页面；Android 系统 WebView 同一时间仅支持一个代理服务器，多台设备配置不同服务器时优先当前会话；iOS 17 及以上可为不同域名分别配置。",
+  "@deviceProxyFootnote": {
+    "description": "设备代理页脚注：平台差异"
   }
 }

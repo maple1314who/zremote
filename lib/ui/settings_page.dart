@@ -9,6 +9,7 @@ import '../l10n/app_localizations.dart';
 import '../models/device.dart';
 import '../models/notification_prefs.dart';
 import '../services/biometric.dart';
+import '../services/device_proxy.dart';
 import '../services/device_store.dart';
 import '../services/keepalive.dart';
 import '../services/update_checker.dart';
@@ -25,6 +26,7 @@ import '../state/toolbox_nav.dart';
 import '../theme.dart';
 import 'about_page.dart';
 import 'data_manage_page.dart';
+import 'device_proxy_page.dart';
 import 'haptics.dart';
 import 'platform_limits_section.dart';
 import 'section_label.dart';
@@ -181,6 +183,9 @@ class SettingsPage extends ConsumerWidget {
                 _AboutTile(),
               ],
             ),
+            const SizedBox(height: 16),
+            SectionLabel(l10n.sectionNetworkProxy),
+            const _CardGroup(children: [_DeviceProxyTile()]),
             const SizedBox(height: 16),
             SectionLabel(l10n.settingsAdvanced),
             const _CardGroup(children: [_UaDesktopTile()]),
@@ -1175,6 +1180,34 @@ class _UpdateTileState extends ConsumerState<_UpdateTile> {
       onTap: _checking
           ? null
           : (info != null ? () => showUpdateSheet(context, info) : _check),
+    );
+  }
+}
+
+/// 网络代理入口：为单个绑定设备配置专属代理。
+class _DeviceProxyTile extends ConsumerWidget {
+  const _DeviceProxyTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final devices = ref
+        .watch(deviceListProvider)
+        .where((d) => !d.unsupported)
+        .toList(growable: false);
+    final configured = devices
+        .where((d) => (d.params[kDeviceProxyParamKey] ?? '').trim().isNotEmpty)
+        .length;
+    return _TileRow(
+      title: l10n.settingsDeviceProxy,
+      subtitle: configured == 0
+          ? l10n.settingsDeviceProxySub
+          : l10n.settingsDeviceProxyConfigured(configured),
+      icon: Icons.vpn_lock_outlined,
+      trailing: Icon(Icons.chevron_right, color: context.zt.textLo),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const DeviceProxyPage()),
+      ),
     );
   }
 }

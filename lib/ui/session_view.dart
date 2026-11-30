@@ -34,6 +34,7 @@ import '../state/automation.dart';
 import '../state/event_feed.dart';
 import '../state/keepalive.dart';
 import '../state/notification_prefs.dart';
+import '../state/proxy.dart';
 import '../state/resume_reload.dart';
 import '../state/service_readiness.dart';
 import '../state/session_index.dart';
@@ -1229,6 +1230,12 @@ class _SessionViewState extends ConsumerState<SessionView> {
       if (next == null || next.deviceId != widget.device.id) return;
       ref.read(diagnosticsOpenRequestProvider.notifier).consume();
       _openDiagnostics();
+    });
+    // Android 多代理切换后，进程级代理已变化；命中设备重载一次走新链路。
+    ref.listen(proxyReloadRequestProvider, (prev, next) {
+      if (!next.containsKey(widget.device.id)) return;
+      ref.read(proxyReloadRequestProvider.notifier).consume(widget.device.id);
+      _manualReload('device-proxy');
     });
     final webDark = Theme.of(context).brightness == Brightness.dark;
     if (_appliedWebDark != webDark) {

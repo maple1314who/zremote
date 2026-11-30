@@ -6,6 +6,10 @@
 
 > 本轮为 ZCode-only → LCode-only 远控适配（第一期：会话连通优先）。代码见提交 `3d1777f`；三端构建工作流见提交 `5a86845`。
 
+### 新增
+
+- **每设备代理加速**：设置 → 网络代理可为单个绑定设备配置独立代理（HTTP / HTTPS / SOCKS5），保存后自动重载该设备会话；Android 走系统 WebView `ProxyController`，iOS 17+ 走 `WKWebsiteDataStore.proxyConfigurations`，鸿蒙/旧 iOS 如实提示不支持（哈希待回填）
+
 ### LRemote 品牌与 iOS 自签更新
 
 - **品牌更名 LRemote + 狐狸图标 + 版本重置 0.0.1**：Android/iOS/鸿蒙显示名、应用内品牌、README 与发布资产名统一为 LRemote；图标换成 LCode 狐狸；`pubspec 0.0.1+1`，鸿蒙 `versionCode 1 / versionName 0.0.1`（`0900e59`）
@@ -39,6 +43,7 @@
 ### 构建
 
 - **版本号升到 0.0.2**：`pubspec 0.0.2+2`，鸿蒙 `versionCode 2 / versionName 0.0.2`（`e00e9d3`）
+- **版本号升到 0.0.3**：`pubspec 0.0.3+3`，鸿蒙 `versionCode 3 / versionName 0.0.3`（哈希待回填）
 
 ## [2.3.0] - 2026-11-18
 
