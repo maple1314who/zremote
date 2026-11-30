@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/device.dart';
 import '../models/device_label.dart';
 import '../services/device_proxy.dart';
+import '../services/platform_caps.dart';
 import '../state/proxy.dart';
 import '../state/session_pool.dart';
 import '../theme.dart';
@@ -13,7 +15,7 @@ import 'section_label.dart';
 
 /// 设备代理设置页（设置 → 网络代理 → 设备代理）。
 ///
-/// 每台绑定设备独立保存一个代理地址；下发能力见 [DeviceProxyService]。
+/// 每台绑定设备独立保存一个代理配置；下发能力见 [DeviceProxyService]。
 class DeviceProxyPage extends ConsumerWidget {
   const DeviceProxyPage({super.key});
 
@@ -25,6 +27,9 @@ class DeviceProxyPage extends ConsumerWidget {
         .where((d) => !d.unsupported)
         .toList(growable: false);
     final supported = ref.watch(deviceProxySupportedProvider);
+    final authConfigured = devices.any(
+      (d) => deviceProxyEndpointOf(d)?.hasCredentials ?? false,
+    );
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -51,6 +56,10 @@ class DeviceProxyPage extends ConsumerWidget {
             if (supported.value == false) ...[
               const SizedBox(height: 12),
               _UnsupportedBanner(text: l10n.deviceProxyUnsupported),
+            ],
+            if (PlatformCaps.isAndroid && authConfigured) ...[
+              const SizedBox(height: 12),
+              _UnsupportedBanner(text: l10n.deviceProxyAuthAndroidUnsupported),
             ],
             const SizedBox(height: 16),
             SectionLabel(l10n.deviceProxyDevices(devices.length)),
@@ -200,12 +209,18 @@ class _ProxyDeviceTile extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final zt = context.zt;
     final raw = (device.params[kDeviceProxyParamKey] ?? '').trim();
-    final endpoint = ProxyEndpoint.tryParse(raw);
+    final endpoint = deviceProxyEndpointOf(device);
     final broken = raw.isNotEmpty && endpoint == null;
-    final subtitle = raw.isEmpty
+    final authPending =
+        PlatformCaps.isAndroid && (endpoint?.hasCredentials ?? false);
+    final warn = broken || authPending;
+    var subtitle = raw.isEmpty
         ? l10n.deviceProxyDirect
-        : (endpoint?.url ?? l10n.deviceProxyInvalidStored);
-    final color = broken ? zt.warn : zt.accent;
+        : (endpoint?.displayUrl ?? l10n.deviceProxyInvalidStored);
+    if (authPending) {
+      subtitle = '$subtitle · ${l10n.deviceProxyAuthShort}';
+    }
+    final color = warn ? zt.warn : zt.accent;
     return InkWell(
       onTap: () => _edit(context, ref),
       child: Padding(
@@ -220,7 +235,7 @@ class _ProxyDeviceTile extends ConsumerWidget {
                 color: color.withValues(alpha: 0.10),
               ),
               child: Icon(
-                broken ? Icons.error_outline : Icons.vpn_lock_outlined,
+                warn ? Icons.error_outline : Icons.vpn_lock_outlined,
                 size: 17,
                 color: color,
               ),
@@ -247,7 +262,7 @@ class _ProxyDeviceTile extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: broken ? zt.warn : zt.textLo,
+                      color: warn ? zt.warn : zt.textLo,
                     ),
                   ),
                 ],
@@ -263,31 +278,34 @@ class _ProxyDeviceTile extends ConsumerWidget {
 
   Future<void> _edit(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context)!;
-    final current = (device.params[kDeviceProxyParamKey] ?? '').trim();
-    final value = await showDialog<String>(
+    final raw = (device.params[kDeviceProxyParamKey] ?? '').trim();
+    final result = await showDialog<_ProxyEditResult>(
       context: context,
       builder: (_) => _ProxyEditDialog(
         deviceName: device.displayName(l10n),
-        initial: current,
+        initial: deviceProxyEndpointOf(device),
+        canClear: raw.isNotEmpty,
       ),
     );
-    if (value == null || !context.mounted) return;
-    final result = await ref
+    if (result == null || !context.mounted) return;
+    final sync = await ref
         .read(deviceListProvider.notifier)
-        .setProxy(device.id, value);
-    if (!context.mounted) return;
+        .setProxy(device.id, result.endpoint);
+    if (!context.mounted || sync == null) return;
     final messenger = ScaffoldMessenger.of(context);
-    if (result == null) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.deviceProxyInvalid)));
-      return;
-    }
-    if (!result.supported) {
+    if (!sync.supported) {
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.deviceProxySavedUnsupported)),
       );
       return;
     }
-    if (result.error != null) {
+    if (sync.authUnsupported) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.deviceProxySavedAuthUnsupported)),
+      );
+      return;
+    }
+    if (sync.error != null) {
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.deviceProxyApplyFailed)),
       );
@@ -297,88 +315,216 @@ class _ProxyDeviceTile extends ConsumerWidget {
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          value.isEmpty ? l10n.deviceProxyCleared : l10n.deviceProxySaved,
+          result.endpoint == null
+              ? l10n.deviceProxyCleared
+              : l10n.deviceProxySaved,
         ),
       ),
     );
   }
 }
 
+class _ProxyEditResult {
+  const _ProxyEditResult(this.endpoint);
+
+  final ProxyEndpoint? endpoint;
+}
+
 class _ProxyEditDialog extends StatefulWidget {
-  const _ProxyEditDialog({required this.deviceName, required this.initial});
+  const _ProxyEditDialog({
+    required this.deviceName,
+    this.initial,
+    this.canClear = false,
+  });
 
   final String deviceName;
-  final String initial;
+  final ProxyEndpoint? initial;
+  final bool canClear;
 
   @override
   State<_ProxyEditDialog> createState() => _ProxyEditDialogState();
 }
 
 class _ProxyEditDialogState extends State<_ProxyEditDialog> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initial,
+  late String _scheme = widget.initial?.scheme ?? 'http';
+  late final TextEditingController _host = TextEditingController(
+    text: widget.initial?.host ?? '',
   );
+  late final TextEditingController _port = TextEditingController(
+    text: widget.initial?.port.toString() ?? '',
+  );
+  late final TextEditingController _user = TextEditingController(
+    text: widget.initial?.username ?? '',
+  );
+  late final TextEditingController _pass = TextEditingController(
+    text: widget.initial?.password ?? '',
+  );
+  bool _obscure = true;
   String? _error;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _host.dispose();
+    _port.dispose();
+    _user.dispose();
+    _pass.dispose();
     super.dispose();
+  }
+
+  void _clearError() {
+    if (_error != null) setState(() => _error = null);
   }
 
   void _save() {
     final l10n = AppLocalizations.of(context)!;
-    final text = _controller.text.trim();
-    if (text.isEmpty) {
-      Navigator.pop(context, '');
-      return;
-    }
-    final endpoint = ProxyEndpoint.tryParse(text);
+    final endpoint = ProxyEndpoint.tryCreate(
+      scheme: _scheme,
+      host: _host.text,
+      port: _port.text,
+      username: _user.text,
+      password: _pass.text,
+    );
     if (endpoint == null) {
-      setState(() => _error = l10n.deviceProxyInvalid);
+      final portText = _port.text.trim();
+      final port = int.tryParse(portText);
+      final portInvalid =
+          portText.isNotEmpty && (port == null || port < 1 || port > 65535);
+      setState(() {
+        _error = _host.text.trim().isEmpty
+            ? l10n.deviceProxyHostRequired
+            : (portInvalid
+                  ? l10n.deviceProxyPortInvalid
+                  : l10n.deviceProxyInvalid);
+      });
       return;
     }
-    Navigator.pop(context, endpoint.url);
+    Navigator.pop(context, _ProxyEditResult(endpoint));
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final zt = context.zt;
     return AlertDialog(
       title: Text(widget.deviceName),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Row(
+              children: [
+                Text(
+                  l10n.deviceProxyScheme,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: zt.textLo,
+                  ),
+                ),
+                const Spacer(),
+                DropdownButton<String>(
+                  key: const Key('device-proxy-scheme'),
+                  value: _scheme,
+                  isDense: true,
+                  items: [
+                    for (final scheme in kProxySchemeDefaults.keys)
+                      DropdownMenuItem(
+                        value: scheme,
+                        child: Text(scheme.toUpperCase()),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() {
+                      _scheme = value;
+                      _error = null;
+                    });
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             TextField(
-              key: const Key('device-proxy-field'),
-              controller: _controller,
+              key: const Key('device-proxy-host'),
+              controller: _host,
               autofocus: true,
               keyboardType: TextInputType.url,
               autocorrect: false,
               enableSuggestions: false,
               style: zrMono(fontSize: 13, weight: FontWeight.w400),
               decoration: InputDecoration(
-                labelText: l10n.deviceProxyFieldLabel,
-                hintText: 'http://127.0.0.1:7890',
-                errorText: _error,
-                helperText: l10n.deviceProxyFieldHint,
-                helperMaxLines: 3,
+                labelText: l10n.deviceProxyHost,
+                hintText: '127.0.0.1',
               ),
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
-              onSubmitted: (_) => _save(),
+              onChanged: (_) => _clearError(),
             ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('device-proxy-port'),
+              controller: _port,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: zrMono(fontSize: 13, weight: FontWeight.w400),
+              decoration: InputDecoration(
+                labelText: l10n.deviceProxyPort,
+                hintText: '${ProxyEndpoint.defaultPortFor(_scheme)}',
+                helperText: l10n.deviceProxyPortHint,
+                helperMaxLines: 2,
+              ),
+              onChanged: (_) => _clearError(),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('device-proxy-user'),
+              controller: _user,
+              autocorrect: false,
+              enableSuggestions: false,
+              style: zrMono(fontSize: 13, weight: FontWeight.w400),
+              decoration: InputDecoration(labelText: l10n.deviceProxyUsername),
+              onChanged: (_) => _clearError(),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('device-proxy-pass'),
+              controller: _pass,
+              obscureText: _obscure,
+              autocorrect: false,
+              enableSuggestions: false,
+              style: zrMono(fontSize: 13, weight: FontWeight.w400),
+              decoration: InputDecoration(
+                labelText: l10n.deviceProxyPassword,
+                suffixIcon: IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                  icon: Icon(
+                    _obscure ? Icons.visibility_off : Icons.visibility,
+                    size: 18,
+                    color: zt.textTertiary,
+                  ),
+                ),
+              ),
+              onChanged: (_) => _clearError(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ],
           ],
         ),
       ),
       actions: [
-        if (widget.initial.isNotEmpty)
+        if (widget.canClear)
           TextButton(
             key: const Key('device-proxy-clear'),
-            onPressed: () => Navigator.pop(context, ''),
+            onPressed: () =>
+                Navigator.pop(context, const _ProxyEditResult(null)),
             child: Text(l10n.deviceProxyClear),
           ),
         TextButton(

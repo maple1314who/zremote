@@ -132,6 +132,12 @@ enum ZrWebViewProxy {
       if let domains = raw["domains"] as? [String] {
         config.matchDomains = domains.filter { !$0.isEmpty }
       }
+      if let username = raw["username"] as? String, !username.isEmpty {
+        config.applyCredential(
+          username: username,
+          password: raw["password"] as? String ?? ""
+        )
+      }
       configs.append(config)
     }
     WKWebsiteDataStore.default().proxyConfigurations = configs

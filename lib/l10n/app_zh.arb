@@ -4574,13 +4574,49 @@
   "@deviceProxyInvalidStored": {
     "description": "设备代理页：已保存的代理地址无法解析"
   },
-  "deviceProxyFieldLabel": "代理地址",
-  "@deviceProxyFieldLabel": {
-    "description": "代理编辑弹窗：输入框标签"
+  "deviceProxyScheme": "协议",
+  "@deviceProxyScheme": {
+    "description": "代理编辑弹窗：协议选择"
   },
-  "deviceProxyFieldHint": "支持 HTTP / HTTPS / SOCKS5，格式 host:port 或 scheme://host:port；暂不支持用户名密码。",
-  "@deviceProxyFieldHint": {
-    "description": "代理编辑弹窗：输入格式提示"
+  "deviceProxyHost": "主机",
+  "@deviceProxyHost": {
+    "description": "代理编辑弹窗：主机字段"
+  },
+  "deviceProxyPort": "端口",
+  "@deviceProxyPort": {
+    "description": "代理编辑弹窗：端口字段"
+  },
+  "deviceProxyPortHint": "留空使用默认端口（HTTP 80 / HTTPS 443 / SOCKS5 1080）",
+  "@deviceProxyPortHint": {
+    "description": "代理编辑弹窗：端口默认值提示"
+  },
+  "deviceProxyUsername": "用户名（可选）",
+  "@deviceProxyUsername": {
+    "description": "代理编辑弹窗：用户名（可选）"
+  },
+  "deviceProxyPassword": "密码（可选）",
+  "@deviceProxyPassword": {
+    "description": "代理编辑弹窗：密码（可选）"
+  },
+  "deviceProxyHostRequired": "请填写代理主机",
+  "@deviceProxyHostRequired": {
+    "description": "代理主机为空时的校验提示"
+  },
+  "deviceProxyPortInvalid": "端口需在 1–65535 之间",
+  "@deviceProxyPortInvalid": {
+    "description": "代理端口非法时的校验提示"
+  },
+  "deviceProxyAuthAndroidUnsupported": "Android 系统 WebView 不支持代理认证；带用户名/密码的代理保存后不会启用（iOS 17+ 生效）。",
+  "@deviceProxyAuthAndroidUnsupported": {
+    "description": "Android 不支持代理认证的说明"
+  },
+  "deviceProxySavedAuthUnsupported": "代理已保存，但 Android WebView 不支持代理认证，未启用",
+  "@deviceProxySavedAuthUnsupported": {
+    "description": "Android 保存带认证代理后的提示"
+  },
+  "deviceProxyAuthShort": "认证在当前平台不生效",
+  "@deviceProxyAuthShort": {
+    "description": "设备行副标题：认证配置在当前平台不生效"
   },
   "deviceProxyInvalid": "代理地址格式不正确",
   "@deviceProxyInvalid": {

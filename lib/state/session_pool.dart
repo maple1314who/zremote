@@ -188,8 +188,10 @@ class DeviceListNotifier extends Notifier<List<RemoteDevice>> {
       }
     }
     if (target == null) return;
-    // 换链接只更新连接信息，本机偏好（含代理）必须保留。
+    // 换链接只更新连接信息，本机偏好（含代理与认证）必须保留。
     final proxy = target.params[kDeviceProxyParamKey];
+    final proxyUser = target.params[kDeviceProxyUserParamKey];
+    final proxyPass = target.params[kDeviceProxyPassParamKey];
     final updated = RemoteDevice(
       id: target.id,
       baseUrl: parsed.baseUrl,
@@ -198,6 +200,10 @@ class DeviceListNotifier extends Notifier<List<RemoteDevice>> {
       params: <String, String>{
         ...parsed.params,
         if (proxy != null && proxy.isNotEmpty) kDeviceProxyParamKey: proxy,
+        if (proxyUser != null && proxyUser.isNotEmpty)
+          kDeviceProxyUserParamKey: proxyUser,
+        if (proxyPass != null && proxyPass.isNotEmpty)
+          kDeviceProxyPassParamKey: proxyPass,
       },
       label: target.label.isNotEmpty ? target.label : parsed.label,
       createdAt: target.createdAt,
@@ -212,12 +218,8 @@ class DeviceListNotifier extends Notifier<List<RemoteDevice>> {
     state = next;
   }
 
-  /// 设置/清除单个设备的代理（空串 = 直连）。地址非法返回 null。
-  Future<ProxySyncResult?> setProxy(String id, String raw) async {
-    final text = raw.trim();
-    final endpoint = text.isEmpty ? null : ProxyEndpoint.tryParse(text);
-    if (text.isNotEmpty && endpoint == null) return null;
-
+  /// 设置/清除单个设备的代理（null = 直连）。设备不存在返回 null。
+  Future<ProxySyncResult?> setProxy(String id, ProxyEndpoint? endpoint) async {
     RemoteDevice? target;
     for (final d in state) {
       if (d.id == id) {
@@ -230,8 +232,17 @@ class DeviceListNotifier extends Notifier<List<RemoteDevice>> {
     final params = Map<String, String>.of(target.params);
     if (endpoint == null) {
       params.remove(kDeviceProxyParamKey);
+      params.remove(kDeviceProxyUserParamKey);
+      params.remove(kDeviceProxyPassParamKey);
     } else {
       params[kDeviceProxyParamKey] = endpoint.url;
+      if (endpoint.hasCredentials) {
+        params[kDeviceProxyUserParamKey] = endpoint.username;
+        params[kDeviceProxyPassParamKey] = endpoint.password;
+      } else {
+        params.remove(kDeviceProxyUserParamKey);
+        params.remove(kDeviceProxyPassParamKey);
+      }
     }
     final updated = RemoteDevice(
       id: target.id,

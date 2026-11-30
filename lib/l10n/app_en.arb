@@ -3823,13 +3823,49 @@
   "@deviceProxyInvalidStored": {
     "description": "Device proxy page: stored proxy cannot be parsed"
   },
-  "deviceProxyFieldLabel": "Proxy address",
-  "@deviceProxyFieldLabel": {
-    "description": "Proxy edit dialog: field label"
+  "deviceProxyScheme": "Protocol",
+  "@deviceProxyScheme": {
+    "description": "Proxy edit dialog: protocol selector"
   },
-  "deviceProxyFieldHint": "HTTP / HTTPS / SOCKS5; host:port or scheme://host:port. Username/password auth isn't supported yet.",
-  "@deviceProxyFieldHint": {
-    "description": "Proxy edit dialog: format hint"
+  "deviceProxyHost": "Host",
+  "@deviceProxyHost": {
+    "description": "Proxy edit dialog: host field"
+  },
+  "deviceProxyPort": "Port",
+  "@deviceProxyPort": {
+    "description": "Proxy edit dialog: port field"
+  },
+  "deviceProxyPortHint": "Leave blank for the default port (HTTP 80 / HTTPS 443 / SOCKS5 1080)",
+  "@deviceProxyPortHint": {
+    "description": "Proxy edit dialog: default port hint"
+  },
+  "deviceProxyUsername": "Username (optional)",
+  "@deviceProxyUsername": {
+    "description": "Proxy edit dialog: optional username"
+  },
+  "deviceProxyPassword": "Password (optional)",
+  "@deviceProxyPassword": {
+    "description": "Proxy edit dialog: optional password"
+  },
+  "deviceProxyHostRequired": "Enter a proxy host",
+  "@deviceProxyHostRequired": {
+    "description": "Validation error when the proxy host is empty"
+  },
+  "deviceProxyPortInvalid": "Port must be between 1 and 65535",
+  "@deviceProxyPortInvalid": {
+    "description": "Validation error when the proxy port is invalid"
+  },
+  "deviceProxyAuthAndroidUnsupported": "Android's system WebView doesn't support proxy authentication; proxies with a username/password are saved but not enabled (works on iOS 17+).",
+  "@deviceProxyAuthAndroidUnsupported": {
+    "description": "Note explaining Android proxy auth limitation"
+  },
+  "deviceProxySavedAuthUnsupported": "Proxy saved, but Android WebView doesn't support proxy authentication; it wasn't enabled",
+  "@deviceProxySavedAuthUnsupported": {
+    "description": "Toast after saving an authenticated proxy on Android"
+  },
+  "deviceProxyAuthShort": "auth not applied on this platform",
+  "@deviceProxyAuthShort": {
+    "description": "Device row subtitle suffix when auth cannot be applied"
   },
   "deviceProxyInvalid": "Invalid proxy address",
   "@deviceProxyInvalid": {
