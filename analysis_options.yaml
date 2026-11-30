@@ -5,6 +5,9 @@ analyzer:
   exclude:
     - ours/**
     - third_party/**
+    - build/**
+    - android/**
+    - ios/**
 
 linter:
   rules:
