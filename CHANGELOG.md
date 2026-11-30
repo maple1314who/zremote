@@ -9,7 +9,7 @@
 ### 新增
 
 - **每设备代理加速**：设置 → 网络代理可为单个绑定设备配置独立代理（HTTP / HTTPS / SOCKS5），保存后自动重载该设备会话；Android 走系统 WebView `ProxyController`，iOS 17+ 走 `WKWebsiteDataStore.proxyConfigurations`，鸿蒙/旧 iOS 如实提示不支持（`fed689d`）
-- **设备代理支持认证与完整字段**：代理编辑改为协议 / 主机 / 端口 / 用户名 / 密码表单；端口可省略（HTTP 80 / HTTPS 443 / SOCKS5 1080）；iOS 17+ 通过 `ProxyConfiguration.applyCredential` 启用认证；Android 系统 WebView 无凭据入口，保存后不启用并如实提示（哈希待回填）
+- **设备代理支持认证与完整字段**：代理编辑改为协议 / 主机 / 端口 / 用户名 / 密码表单；端口可省略（HTTP 80 / HTTPS 443 / SOCKS5 1080）；iOS 17+ 通过 `ProxyConfiguration.applyCredential` 启用认证；Android 系统 WebView 无凭据入口，保存后不启用并如实提示（`36917ea`）
 
 ### LRemote 品牌与 iOS 自签更新
 
